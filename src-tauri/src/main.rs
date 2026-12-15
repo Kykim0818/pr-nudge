@@ -310,6 +310,66 @@ fn login_start(app: AppHandle) -> Result<Value, String> {
     Ok(info)
 }
 
+/// 로그인 화면이 다음 단계를 고르는 데 쓰는 PC 상태.
+#[tauri::command(async)]
+fn login_status() -> Value {
+    json!({ "ghInstalled": auth::gh_path().is_some(), "appLoginAvailable": !auth::CLIENT_ID.is_empty() })
+}
+
+/// GitHub CLI 설치를 터미널 창에서 시작한다. 패키지 관리자가 없으면 다운로드 페이지를 연다.
+#[tauri::command(async)]
+fn install_gh(app: AppHandle) -> &'static str {
+    if auth::start_gh_install() {
+        "terminal"
+    } else {
+        let _ = app.opener().open_url("https://cli.github.com", None::<&str>);
+        "web"
+    }
+}
+
+/// GitHub CLI의 웹 로그인을 대신 진행한다. 브라우저에 입력할 코드를 돌려주고,
+/// 승인을 기다리는 일은 뒤에서 계속한다. 결과는 "login-result" 이벤트로 알린다.
+#[tauri::command(async)]
+fn gh_login_start(app: AppHandle) -> Result<Value, String> {
+    let mine = app.state::<LoginState>().generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(String, String), String>>();
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let generation = &handle.state::<LoginState>().generation;
+        let code_tx = tx.clone();
+        let result = auth::gh_login(generation, mine, move |code, uri| {
+            let _ = code_tx.send(Ok((code, uri)));
+        });
+        if let Err(message) = &result {
+            let _ = tx.send(Err(message.clone())); // 코드를 받기 전에 실패한 경우 명령에 알린다
+        }
+        if generation.load(Ordering::SeqCst) != mine {
+            return; // 취소됐거나 새 로그인이 시작됐다
+        }
+        match result {
+            Ok(()) => {
+                handle.state::<Engine>().reset_auth();
+                let _ = handle.emit("login-result", json!({ "ok": true }));
+            }
+            Err(message) => {
+                let _ = handle.emit("login-result", json!({ "ok": false, "message": message }));
+            }
+        }
+    });
+
+    match rx.recv_timeout(std::time::Duration::from_secs(30)) {
+        Ok(Ok((code, uri))) => {
+            open_url(&app, &uri);
+            Ok(json!({ "userCode": code, "verificationUri": uri }))
+        }
+        Ok(Err(message)) => Err(message),
+        Err(_) => {
+            app.state::<LoginState>().generation.fetch_add(1, Ordering::SeqCst);
+            Err("GitHub CLI가 로그인 코드를 내주지 않았습니다. 터미널에서 'gh auth login'을 실행해 보세요.".into())
+        }
+    }
+}
+
 #[tauri::command]
 fn login_cancel(login: tauri::State<'_, LoginState>) {
     login.generation.fetch_add(1, Ordering::SeqCst);
@@ -406,6 +466,9 @@ fn main() {
             refresh,
             snooze,
             open_pr,
+            login_status,
+            install_gh,
+            gh_login_start,
             login_start,
             login_cancel,
             logout,

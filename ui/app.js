@@ -110,18 +110,37 @@ $('only-mine').addEventListener('change', load);
 // ---------------------------------------------------------------- 로그인
 
 let loginPending = false;
+let loginVisible = false;
+let installStarted = false;
 
 function renderLogin(snap) {
-  $('login').hidden = !snap.needsLogin;
-  if (!snap.needsLogin) {
+  const wasVisible = loginVisible;
+  loginVisible = snap.needsLogin;
+  $('login').hidden = !loginVisible;
+  if (!loginVisible) {
     setLoginPending(false);
+    installStarted = false;
     return;
   }
-  $('login-start').hidden = !snap.appLoginAvailable;
-  $('login-hint').textContent = snap.appLoginAvailable
-    ? '버튼을 누르면 브라우저에서 GitHub 승인 페이지가 열립니다. GitHub CLI(gh)에 이미 로그인돼 있다면 그 로그인을 자동으로 사용합니다.'
-    : "터미널에서 'gh auth login'으로 로그인하면 1분 안에 자동으로 연결됩니다.";
+  if (!wasVisible) refreshLoginStatus();
 }
+
+// PC 상태에 맞는 다음 단계 하나만 보여준다: GitHub CLI가 있으면 로그인, 없으면 설치.
+async function refreshLoginStatus() {
+  if (!loginVisible || loginPending) return;
+  const status = await invoke('login_status');
+  $('login-checking').hidden = true;
+  $('login-gh').hidden = !status.ghInstalled;
+  $('login-install').hidden = status.ghInstalled;
+  $('login-alt').hidden = !status.appLoginAvailable;
+  if (status.ghInstalled && installStarted) {
+    installStarted = false;
+    showLoginError('');
+  }
+}
+
+// 설치가 끝나면 화면이 알아서 로그인 단계로 넘어가도록 주기적으로 다시 확인한다.
+setInterval(() => { if (installStarted) refreshLoginStatus(); }, 3000);
 
 function setLoginPending(pending) {
   loginPending = pending;
@@ -134,19 +153,31 @@ function showLoginError(message) {
   $('login-error').hidden = !message;
 }
 
-$('login-start').addEventListener('click', async () => {
+async function startLogin(command, button) {
   showLoginError('');
-  $('login-start').disabled = true;
+  button.disabled = true;
   try {
-    const info = await invoke('login_start');
+    const info = await invoke(command);
     $('login-code').textContent = info.userCode;
     $('login-uri').textContent = info.verificationUri;
     setLoginPending(true);
   } catch (message) {
     showLoginError(String(message));
   } finally {
-    $('login-start').disabled = false;
+    button.disabled = false;
   }
+}
+
+$('login-gh-start').addEventListener('click', (e) => startLogin('gh_login_start', e.currentTarget));
+$('login-start').addEventListener('click', (e) => startLogin('login_start', e.currentTarget));
+
+$('login-install-start').addEventListener('click', async () => {
+  const how = await invoke('install_gh');
+  installStarted = true;
+  $('login-install-note').hidden = false;
+  $('login-install-note').textContent = how === 'terminal'
+    ? '열린 창에서 설치가 진행됩니다. 권한을 묻는 창이 뜨면 허용하세요. 설치가 끝나면 이 화면이 자동으로 다음 단계로 넘어갑니다.'
+    : '브라우저에 열린 페이지에서 설치 파일을 내려받아 설치하세요. 설치가 끝나면 이 화면이 자동으로 다음 단계로 넘어갑니다.';
 });
 
 $('login-copy').addEventListener('click', async () => {
@@ -158,6 +189,7 @@ $('login-copy').addEventListener('click', async () => {
 $('login-cancel').addEventListener('click', async () => {
   await invoke('login_cancel');
   setLoginPending(false);
+  refreshLoginStatus();
 });
 
 listen('login-result', (e) => {
@@ -167,6 +199,7 @@ listen('login-result', (e) => {
     $('summary').textContent = '로그인됨. 불러오는 중…';
   } else {
     showLoginError(e.payload.message);
+    refreshLoginStatus();
   }
 });
 

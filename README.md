@@ -9,12 +9,17 @@
 
 ## GitHub 로그인
 
-두 가지 방법 중 하나면 됩니다. 어느 쪽이든 본인이 접근할 수 있는 저장소만 조회됩니다.
+[GitHub CLI](https://cli.github.com)의 로그인을 씁니다. 터미널을 열 필요는 없습니다.
 
-- **GitHub CLI를 이미 쓰는 경우**: 아무것도 하지 않아도 됩니다. `gh auth login`으로 로그인돼 있으면 앱이 그 로그인을 그대로 씁니다. 토큰은 메모리에만 둡니다.
-- **그렇지 않은 경우**: 처음 실행하면 로그인이 필요하다는 알림이 뜹니다. 대시보드의 **GitHub로 로그인**을 누르면 브라우저가 열리고, 화면에 나온 코드를 입력해 승인하면 끝납니다. 토큰은 OS의 자격 증명 저장소(Windows 자격 증명 관리자, macOS 키체인)에 저장됩니다. 설정 화면에서 로그아웃할 수 있습니다.
+- **이미 `gh auth login`으로 로그인돼 있으면** 아무것도 하지 않아도 됩니다.
+- **GitHub CLI는 있는데 로그인이 안 돼 있으면** 대시보드의 **GitHub로 로그인**을 누릅니다. 브라우저가 열리고, 화면에 나온 코드를 입력해 승인하면 끝납니다. 앱이 `gh auth login`을 대신 실행하는 것이라 토큰은 GitHub CLI가 보관합니다.
+- **GitHub CLI가 없으면** **GitHub CLI 설치**를 누릅니다. Windows는 winget, macOS는 Homebrew로 설치하고, 둘 다 없으면 다운로드 페이지를 엽니다. 설치가 끝나면 화면이 로그인 단계로 넘어갑니다.
 
-앱 로그인은 `src-tauri/src/auth.rs`의 `CLIENT_ID`에 적힌 GitHub OAuth 앱으로 승인을 받습니다. 조직이 OAuth 앱 접근을 제한하고 있으면, 그 조직의 저장소를 보려면 조직 관리자가 앱을 승인해야 합니다.
+앱은 토큰을 메모리에만 두고, 본인이 접근할 수 있는 저장소만 조회됩니다.
+
+### GitHub CLI 없이 로그인
+
+로그인 화면 아래의 **GitHub CLI 없이 로그인**은 pr-nudge 자체 OAuth 앱(`src-tauri/src/auth.rs`의 `CLIENT_ID`)으로 승인을 받고, 토큰을 OS 자격 증명 저장소(Windows 자격 증명 관리자, macOS 키체인)에 저장합니다. 조직이 OAuth 앱 접근을 제한하고 있으면 조직 관리자가 pr-nudge 앱을 승인해야 그 조직의 저장소가 보입니다. 개인 저장소만 볼 때나 조직 승인을 받은 뒤에 쓰기 좋습니다.
 
 ## 설치
 
@@ -71,7 +76,7 @@ Actions 탭의 `build` 워크플로를 수동 실행하면 Windows 설치 파일
 | `draftStaleDays` | 10 | Draft를 방치로 표시하는 일수 |
 | `notifyBots` | false | 봇이 만든 PR의 리뷰 요청도 알릴지 |
 
-`PR_NUDGE_DIR` 환경 변수를 주면 그 폴더의 설정과 상태 파일을 씁니다. `PR_NUDGE_NO_GH`를 주면 GitHub CLI 로그인을 무시하고 앱 로그인만 씁니다.
+`PR_NUDGE_DIR` 환경 변수를 주면 그 폴더의 설정과 상태 파일을 씁니다. `PR_NUDGE_GH`로 GitHub CLI의 경로를 직접 지정할 수 있습니다. `PR_NUDGE_NO_GH`를 주면 GitHub CLI 로그인을 무시하고 앱 로그인만 씁니다.
 
 ## 동작 방식
 

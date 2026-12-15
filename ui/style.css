@@ -93,3 +93,6 @@ input[type="number"] { width: 72px; }
 #repo-list button { font-size: 11px; padding: 1px 6px; }
 #days label { margin-right: 10px; white-space: nowrap; }
 #config-path { user-select: text; word-break: break-all; }
+
+button.link { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+#login-alt { margin-top: 22px; }

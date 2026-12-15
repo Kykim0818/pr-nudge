@@ -20,8 +20,20 @@
     <div id="login" class="panel" hidden>
       <h2>GitHub 로그인이 필요합니다</h2>
       <div id="login-idle">
-        <p id="login-hint"></p>
-        <button id="login-start" type="button" class="primary">GitHub로 로그인</button>
+        <p id="login-checking" class="muted">확인 중…</p>
+        <div id="login-gh" hidden>
+          <p>버튼을 누르면 브라우저에서 GitHub 승인 페이지가 열립니다. 화면에 나오는 코드를 입력하고 승인하면 끝납니다.</p>
+          <button id="login-gh-start" type="button" class="primary">GitHub로 로그인</button>
+        </div>
+        <div id="login-install" hidden>
+          <p>로그인에는 GitHub CLI가 필요합니다. 한 번만 설치하면 됩니다.</p>
+          <button id="login-install-start" type="button" class="primary">GitHub CLI 설치</button>
+          <p id="login-install-note" class="muted" hidden></p>
+        </div>
+        <p id="login-alt" class="muted" hidden>
+          <button id="login-start" type="button" class="link">GitHub CLI 없이 로그인</button>
+          회사 조직의 저장소는 조직 관리자가 pr-nudge 앱을 승인한 뒤에 보입니다.
+        </p>
       </div>
       <div id="login-pending" hidden>
         <p>브라우저에 열린 GitHub 페이지에 아래 코드를 입력하고 승인하세요.</p>
