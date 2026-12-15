@@ -12,17 +12,21 @@ use model::{clip, PullRequest, Turn};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_notification::NotificationExt as _;
 use tauri_plugin_opener::OpenerExt as _;
 
 const TRAY_ID: &str = "main";
 const WINDOW: &str = "main";
+const MINI: &str = "mini";
+const MINI_WIDTH: f64 = 320.0;
+const MINI_HEIGHT: f64 = 60.0;
+const MINI_MAX_HEIGHT: f64 = 460.0;
 
 const ICON_OK: &[u8] = include_bytes!("../icons/tray/ok.png");
 const ICON_ERROR: &[u8] = include_bytes!("../icons/tray/error.png");
@@ -60,6 +64,129 @@ fn open_url(app: &AppHandle, url: &str) {
 #[derive(Default)]
 struct LoginState {
     generation: AtomicU64,
+}
+
+/// 항상 위에 떠 있는 작은 창의 상태. 켜 두었는지와 마지막 위치(물리 픽셀)를 기억한다.
+#[derive(Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
+struct MiniState {
+    pinned: bool,
+    x: Option<i32>,
+    y: Option<i32>,
+}
+
+#[derive(Default)]
+struct Mini(Mutex<MiniState>);
+
+impl Mini {
+    fn load() -> Mini {
+        let state = std::fs::read_to_string(config::window_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        Mini(Mutex::new(state))
+    }
+
+    fn get(&self) -> MiniState {
+        *self.0.lock().unwrap()
+    }
+
+    fn update(&self, change: impl FnOnce(&mut MiniState)) {
+        change(&mut self.0.lock().unwrap());
+    }
+
+    fn save(&self) {
+        if let Ok(text) = serde_json::to_string(&self.get()) {
+            let _ = std::fs::write(config::window_path(), text);
+        }
+    }
+}
+
+/// 저장해 둔 위치가 지금 연결된 화면 안에 있으면 그 위치를, 아니면 주 화면의 오른쪽 아래를 고른다.
+fn mini_position(app: &AppHandle, saved: MiniState) -> Option<PhysicalPosition<i32>> {
+    let monitors = app.available_monitors().unwrap_or_default();
+    if let (Some(x), Some(y)) = (saved.x, saved.y) {
+        let visible = monitors.iter().any(|m| {
+            let (p, s) = (m.position(), m.size());
+            x >= p.x && y >= p.y && x < p.x + s.width as i32 - 40 && y < p.y + s.height as i32 - 40
+        });
+        if visible {
+            return Some(PhysicalPosition::new(x, y));
+        }
+    }
+    let monitor = app.primary_monitor().ok().flatten().or_else(|| monitors.into_iter().next())?;
+    let scale = monitor.scale_factor();
+    let (p, s) = (monitor.position(), monitor.size());
+    Some(PhysicalPosition::new(
+        p.x + s.width as i32 - ((MINI_WIDTH + 24.0) * scale) as i32,
+        p.y + s.height as i32 - ((MINI_HEIGHT + 96.0) * scale) as i32,
+    ))
+}
+
+/// 작은 창을 띄우거나 닫는다. 상태를 저장하고 다른 창과 트레이에 알린다.
+fn set_pinned(app: &AppHandle, pinned: bool) {
+    let mini = app.state::<Mini>();
+    mini.update(|s| s.pinned = pinned);
+    mini.save();
+    if pinned {
+        show_mini(app);
+    } else if let Some(window) = app.get_webview_window(MINI) {
+        let _ = window.close();
+    }
+    let _ = app.emit("pinned-changed", pinned);
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || update_tray(&handle));
+}
+
+fn show_mini(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MINI) {
+        let _ = window.show();
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let saved = app.state::<Mini>().get();
+        let Ok(window) = WebviewWindowBuilder::new(&app, MINI, WebviewUrl::App("mini.html".into()))
+            .title("pr-nudge")
+            .inner_size(MINI_WIDTH, MINI_HEIGHT)
+            .decorations(false)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(true)
+            .visible(false)
+            .build()
+        else {
+            return;
+        };
+        if let Some(position) = mini_position(&app, saved) {
+            let _ = window.set_position(position);
+        }
+        let _ = window.show();
+
+        let handle = app.clone();
+        window.on_window_event(move |event| {
+            let mini = handle.state::<Mini>();
+            match event {
+                // 기억하는 것은 접힌 막대의 위치다. 위로 펼쳐져 있으면 막대는 창의 아래쪽에 있다.
+                WindowEvent::Moved(position) => {
+                    let up = handle.state::<MiniDirection>().0.lock().map(|d| *d).unwrap_or(false);
+                    let offset = match handle.get_webview_window(MINI) {
+                        Some(w) if up => {
+                            let bar = (MINI_HEIGHT * w.scale_factor().unwrap_or(1.0)) as i32;
+                            w.outer_size().map(|s| s.height as i32 - bar).unwrap_or(0)
+                        }
+                        _ => 0,
+                    };
+                    mini.update(|s| {
+                        s.x = Some(position.x);
+                        s.y = Some(position.y + offset);
+                    });
+                }
+                // 끌어 옮긴 뒤 다른 곳을 누르면 위치를 저장한다
+                WindowEvent::Focused(false) | WindowEvent::Destroyed => mini.save(),
+                _ => {}
+            }
+        });
+    });
 }
 
 fn show_dashboard(app: &AppHandle) {
@@ -112,6 +239,8 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "dashboard", "대시보드 열기", true, None::<&str>)?)?;
+    let pinned = app.state::<Mini>().get().pinned;
+    menu.append(&CheckMenuItem::with_id(app, "pin", "항상 위에 작게 띄우기", true, pinned, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "refresh", "지금 새로고침", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "settings", "설정", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -146,9 +275,11 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
     match id {
         "dashboard" => show_dashboard(app),
+        "pin" => set_pinned(app, !app.state::<Mini>().get().pinned),
         "refresh" => app.state::<Engine>().refresh_now(),
         "settings" => show_window(app, true),
         "quit" => {
+            app.state::<Mini>().save();
             app.state::<Engine>().stop();
             app.exit(0);
         }
@@ -208,7 +339,7 @@ fn reviewer_load(prs: &[PullRequest]) -> Vec<Value> {
 }
 
 #[tauri::command]
-fn get_snapshot(engine: tauri::State<'_, Engine>) -> Value {
+fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>) -> Value {
     let snapshot = engine.snapshot();
     let now = chrono::Utc::now();
     let me = snapshot.login.clone().unwrap_or_default();
@@ -245,6 +376,20 @@ fn get_snapshot(engine: tauri::State<'_, Engine>) -> Value {
                 "stale": pr.stale,
                 "problem": pr.has_problem(),
                 "involved": involved,
+                "turn": match pr.turn {
+                    Turn::NeedsMyReview => "needsMe",
+                    Turn::WaitingReviewer => "waiting",
+                    Turn::AuthorAction => "author",
+                    Turn::ReadyToMerge => "ready",
+                    Turn::Draft => "draft",
+                },
+                "reRequested": pr.re_requested,
+                "viaTeam": pr.via_team_only,
+                "ciFailed": pr.ci_state == "FAILURE" || pr.ci_state == "ERROR",
+                "conflict": pr.mergeable == "CONFLICTING",
+                // 내 리뷰를 기다리는 PR은 요청받은 뒤로, 나머지는 마지막 움직임 뒤로 지난 시간
+                "age": model::age(now - if pr.needs_me { pr.my_request_since.unwrap_or(pr.updated_at) } else { pr.updated_at }),
+                "waitingOn": pr.pending.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -254,6 +399,10 @@ fn get_snapshot(engine: tauri::State<'_, Engine>) -> Value {
         "repoCount": snapshot.repo_count,
         "prCount": snapshot.prs.len(),
         "needsMeCount": snapshot.needs_me_count(),
+        "myActionCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::AuthorAction).count(),
+        "myReadyCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::ReadyToMerge).count(),
+        "pinned": mini.get().pinned,
+        "auth": snapshot.auth,
         "updated": snapshot.updated.map(|t| t.format("%H:%M").to_string()),
         "rateRemaining": snapshot.rate_remaining,
         "errors": snapshot.errors,
@@ -375,12 +524,61 @@ fn login_cancel(login: tauri::State<'_, LoginState>) {
     login.generation.fetch_add(1, Ordering::SeqCst);
 }
 
-/// 앱 로그인 토큰을 지운다. gh CLI 로그인은 건드리지 않는다.
-#[tauri::command]
-fn logout(engine: tauri::State<'_, Engine>) {
+/// 로그아웃한다. GitHub CLI 로그인을 쓰고 있었다면 CLI에서도 로그아웃되고, 앱에 저장한 토큰도 지운다.
+#[tauri::command(async)]
+fn logout(engine: tauri::State<'_, Engine>) -> Result<(), String> {
+    let result = match auth::current() {
+        Some((_, auth::Source::Gh)) => auth::gh_logout(engine.snapshot().login.as_deref()),
+        _ => Ok(()),
+    };
     auth::clear_token();
     engine.reset_auth();
+    result
 }
+
+/// 로그인한 계정이 접근할 수 있는 저장소 목록.
+#[tauri::command(async)]
+fn list_repos() -> Result<Vec<Value>, String> {
+    github::list_repos()
+}
+
+#[tauri::command]
+fn set_pin(app: AppHandle, pinned: bool) {
+    set_pinned(&app, pinned);
+}
+
+#[tauri::command]
+fn open_dashboard(app: AppHandle) {
+    show_dashboard(&app);
+}
+
+/// 작은 창의 높이를 바꾼다. 화면 아래쪽에 있으면 위로 펼쳐서 화면 밖으로 나가지 않게 한다.
+/// 위로 펼쳤으면 "up", 아래로 펼쳤으면 "down".
+#[tauri::command]
+fn mini_resize(app: AppHandle, height: f64) -> &'static str {
+    let Some(window) = app.get_webview_window(MINI) else { return "down" };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else { return "down" };
+    let new_height = (height.clamp(MINI_HEIGHT, MINI_MAX_HEIGHT) * scale).round() as u32;
+
+    // 접힌 상태의 막대가 화면 가운데보다 아래에 있으면 위로 펼친다. 막대는 창의 위(아래로 펼침) 또는 아래(위로 펼침)에 붙어 있다.
+    let bar = (MINI_HEIGHT * scale) as i32;
+    let was_up = app.state::<MiniDirection>().0.lock().map(|d| *d).unwrap_or(false);
+    let bar_top = if was_up { position.y + size.height as i32 - bar } else { position.y };
+    let up = window.current_monitor().ok().flatten().is_some_and(|m| bar_top + bar / 2 > m.position().y + m.size().height as i32 / 2);
+    let top = if up { bar_top + bar - new_height as i32 } else { bar_top };
+
+    let _ = window.set_size(PhysicalSize::new(size.width, new_height));
+    let _ = window.set_position(PhysicalPosition::new(position.x, top));
+    if let Ok(mut direction) = app.state::<MiniDirection>().0.lock() {
+        *direction = up && new_height as i32 > bar;
+    }
+    if up { "up" } else { "down" }
+}
+
+/// 작은 창이 지금 위로 펼쳐져 있는지. 접을 때 막대의 위치를 되찾는 데 쓴다.
+#[derive(Default)]
+struct MiniDirection(Mutex<bool>);
 
 #[tauri::command]
 fn get_settings(app: AppHandle, engine: tauri::State<'_, Engine>) -> Result<Value, String> {
@@ -392,6 +590,7 @@ fn get_settings(app: AppHandle, engine: tauri::State<'_, Engine>) -> Result<Valu
         "login": snapshot.login,
         "auth": snapshot.auth,
         "needsLogin": snapshot.needs_login,
+        "pinned": app.state::<Mini>().get().pinned,
     }))
 }
 
@@ -461,6 +660,8 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Engine::new())
         .manage(LoginState::default())
+        .manage(Mini::load())
+        .manage(MiniDirection::default())
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             refresh,
@@ -472,6 +673,10 @@ fn main() {
             login_start,
             login_cancel,
             logout,
+            list_repos,
+            set_pin,
+            open_dashboard,
+            mini_resize,
             get_settings,
             save_settings,
             open_app_permissions,
@@ -526,6 +731,9 @@ fn main() {
                     .title("pr-nudge 시작")
                     .body("트레이 아이콘 메뉴의 '설정'에서 감시할 저장소를 추가하세요.")
                     .show();
+            }
+            if app.state::<Mini>().get().pinned {
+                show_mini(&handle);
             }
             if show_settings {
                 show_window(&handle, true);

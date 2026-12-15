@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pr-nudge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="mini">
+
+<!-- 항상 위에 떠 있는 작은 창. 막대를 끌어 옮기고, 숫자나 화살표를 눌러 펼친다. -->
+<div id="wrap">
+  <div id="bar" data-tauri-drag-region>
+    <button id="ring" type="button" title="펼치기">·</button>
+    <div class="txt" data-tauri-drag-region>
+      <div id="headline" data-tauri-drag-region>불러오는 중…</div>
+      <div id="sub" data-tauri-drag-region></div>
+    </div>
+    <button id="toggle" type="button" class="icon" title="펼치기">
+      <svg viewBox="0 0 16 16"><path d="M4 6.500l4 4 4-4"/></svg>
+    </button>
+    <button id="unpin" type="button" class="icon" title="작은 창 닫기">
+      <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
+  </div>
+  <div id="detail" hidden></div>
+</div>
+
+<script src="common.js"></script>
+<script src="mini.js"></script>
+</body>
+</html>

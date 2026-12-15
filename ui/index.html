@@ -10,13 +10,33 @@
 
 <!-- PR 목록 -->
 <section id="view-list" class="view">
-  <header>
-    <div id="summary">불러오는 중…</div>
-    <label><input type="checkbox" id="only-mine"> 나와 관련된 것만</label>
-    <button id="refresh" type="button">새로고침</button>
-    <button id="open-settings" type="button">설정</button>
+  <header class="top">
+    <div class="stats" id="stats"></div>
+    <span id="stat-note" class="muted">불러오는 중…</span>
+    <span class="spacer"></span>
+    <div class="seg" id="scope">
+      <button type="button" data-scope="mine">내 것</button>
+      <button type="button" data-scope="all">전체</button>
+    </div>
+    <button id="pin" type="button" class="icon" title="항상 위에 작게 띄우기">
+      <svg viewBox="0 0 16 16"><path d="M10 1.8l4.2 4.2-1.6.5-2.3 2.3.2 2.9-1.7.8-5.300-5.300.8-1.700 2.900.200 2.300-2.300zM6.2 9.800L2 14"/></svg>
+    </button>
+    <button id="refresh" type="button" class="icon" title="새로고침">
+      <svg viewBox="0 0 16 16"><path d="M13.500 8a5.500 5.500 0 1 1-1.600-3.900M13.500 2v3h-3"/></svg>
+    </button>
+    <button id="open-settings" type="button" class="icon" title="설정">
+      <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.200"/><path d="M8 1.500v2M8 12.500v2M1.500 8h2M12.500 8h2M3.400 3.400l1.400 1.400M11.200 11.200l1.400 1.400M3.400 12.600l1.400-1.400M11.200 4.800l1.400-1.400"/></svg>
+    </button>
   </header>
   <main>
+    <div id="banner" class="banner" hidden>
+      <div id="banner-text"></div>
+      <div id="org-help" class="help" hidden>
+        조직 관리자가 pr-nudge 앱을 승인해야 그 조직의 저장소를 볼 수 있습니다. 권한 페이지에서 조직 옆의 Request를 누르면 관리자에게 요청이 갑니다. 승인된 뒤에는 새로고침만 하면 됩니다.
+        <div><button id="org-open" type="button">앱 권한 페이지 열기</button></div>
+      </div>
+    </div>
+
     <div id="login" class="panel" hidden>
       <h2>GitHub 로그인이 필요합니다</h2>
       <div id="login-idle">
@@ -47,90 +67,92 @@
       <p id="login-error" class="error-text" hidden></p>
     </div>
 
-    <table id="table">
-      <thead>
-        <tr>
-          <th class="repo">저장소</th>
-          <th class="num">#</th>
-          <th>제목</th>
-          <th class="author">작성자</th>
-          <th class="status">상태</th>
-          <th class="updated">갱신</th>
-          <th class="act"></th>
-        </tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
-    <p id="empty" hidden>표시할 PR이 없습니다.</p>
+    <div id="list"></div>
+    <p id="empty" hidden></p>
   </main>
-  <footer id="footer">
-    <span id="footer-text"></span>
-    <div id="org-help" hidden>
-      조직 관리자가 pr-nudge 앱을 승인해야 그 조직의 저장소를 볼 수 있습니다. 권한 페이지에서 조직 옆의 Request를 누르면 관리자에게 요청이 갑니다. 승인된 뒤에는 새로고침만 하면 됩니다.
-      <button id="org-open" type="button">앱 권한 페이지 열기</button>
-    </div>
-  </footer>
+  <footer id="footer"></footer>
 </section>
 
 <!-- 설정 -->
 <section id="view-settings" class="view" hidden>
-  <header>
+  <header class="top">
+    <button id="settings-close" type="button" class="icon" title="돌아가기">
+      <svg viewBox="0 0 16 16"><path d="M9.500 3.500L5 8l4.500 4.500"/></svg>
+    </button>
     <div class="title">설정</div>
-    <button id="settings-cancel" type="button">닫기</button>
-    <button id="settings-save" type="button" class="primary">저장</button>
+    <span class="spacer"></span>
+    <span id="saved">저장됨</span>
   </header>
   <main class="settings">
-    <p id="settings-error" class="error-text" hidden></p>
+    <p id="settings-error" class="banner" hidden></p>
 
-    <h3>계정</h3>
-    <div class="row">
-      <span id="account"></span>
-      <button id="app-permissions" type="button" hidden>앱 권한 보기</button>
-      <button id="logout" type="button" hidden>로그아웃</button>
-    </div>
+    <section>
+      <h3>계정</h3>
+      <div class="row">
+        <span id="account"></span>
+        <button id="app-permissions" type="button" hidden>앱 권한 보기</button>
+        <button id="logout" type="button" class="danger" hidden>로그아웃</button>
+      </div>
+      <div id="logout-confirm" hidden>
+        <span id="logout-warning"></span>
+        <div class="row">
+          <button id="logout-yes" type="button" class="danger">로그아웃</button>
+          <button id="logout-no" type="button">취소</button>
+        </div>
+      </div>
+    </section>
 
-    <h3>감시할 저장소</h3>
-    <ul id="repo-list"></ul>
-    <div class="row">
-      <input id="repo-input" type="text" placeholder="owner/name 또는 https://github.com/owner/name" spellcheck="false">
-      <button id="repo-add" type="button">추가</button>
-    </div>
+    <section>
+      <h3>감시할 저장소</h3>
+      <div id="watched"></div>
+      <input id="repo-input" type="text" placeholder="저장소 검색, 또는 주소 붙여넣기 (owner/name, https://github.com/owner/name)" spellcheck="false">
+      <div id="repo-results"></div>
+    </section>
 
-    <h3>알림</h3>
-    <div class="grid">
-      <label for="remind">리뷰 대기 반복 알림</label>
-      <span><input id="remind" type="number" min="5" step="5"> 분마다</span>
-      <label for="re-remind">재리뷰 요청 반복 알림</label>
-      <span><input id="re-remind" type="number" min="5" step="5"> 분마다</span>
-      <label>알림을 띄울 요일</label>
-      <span id="days"></span>
-      <label for="work-start">알림을 띄울 시간</label>
-      <span><input id="work-start" type="time"> ~ <input id="work-end" type="time"></span>
-      <label for="notify-bots">봇이 만든 PR</label>
-      <span><label><input id="notify-bots" type="checkbox"> 리뷰 요청을 알림</label></span>
-    </div>
-    <p class="muted">알림 시간 밖에 생긴 소식은 다음 알림 시간에 한 번에 전달됩니다.</p>
+    <section>
+      <h3>알림</h3>
+      <div class="grid">
+        <label for="remind">리뷰 대기 반복 알림</label>
+        <span><input id="remind" type="number" min="5" step="5"> 분마다</span>
+        <label for="re-remind">재리뷰 요청 반복 알림</label>
+        <span><input id="re-remind" type="number" min="5" step="5"> 분마다</span>
+        <label>알림을 띄울 요일</label>
+        <span id="days"></span>
+        <label for="work-start">알림을 띄울 시간</label>
+        <span><input id="work-start" type="time"> ~ <input id="work-end" type="time"></span>
+        <label for="notify-bots">봇이 만든 PR</label>
+        <span><label><input id="notify-bots" type="checkbox"> 리뷰 요청을 알림</label></span>
+      </div>
+      <p class="hint">알림 시간 밖에 생긴 소식은 다음 알림 시간에 한 번에 전달됩니다.</p>
+    </section>
 
-    <h3>표시</h3>
-    <div class="grid">
-      <label for="stale">방치로 표시</label>
-      <span><input id="stale" type="number" min="1"> 일 이상 움직임 없음</span>
-      <label for="draft-stale">Draft를 방치로 표시</label>
-      <span><input id="draft-stale" type="number" min="1"> 일 이상 움직임 없음</span>
-      <label for="refresh-min">전체 상태 갱신</label>
-      <span><input id="refresh-min" type="number" min="1"> 분마다 (변화가 감지되면 즉시)</span>
-    </div>
+    <section>
+      <h3>표시</h3>
+      <div class="grid">
+        <label for="stale">방치로 표시</label>
+        <span><input id="stale" type="number" min="1"> 일 이상 움직임 없음</span>
+        <label for="draft-stale">Draft를 방치로 표시</label>
+        <span><input id="draft-stale" type="number" min="1"> 일 이상 움직임 없음</span>
+        <label for="refresh-min">전체 상태 갱신</label>
+        <span><input id="refresh-min" type="number" min="1"> 분마다 (변화가 감지되면 즉시)</span>
+      </div>
+    </section>
 
-    <h3>기타</h3>
-    <div class="grid">
-      <label for="autostart">자동 실행</label>
-      <span><label><input id="autostart" type="checkbox"> 컴퓨터에 로그인하면 pr-nudge 시작</label></span>
-      <label>설정 파일</label>
-      <span><span id="config-path" class="muted"></span> <button id="open-config" type="button">파일 열기</button></span>
-    </div>
+    <section>
+      <h3>기타</h3>
+      <div class="grid">
+        <label for="autostart">자동 실행</label>
+        <span><label><input id="autostart" type="checkbox"> 컴퓨터에 로그인하면 pr-nudge 시작</label></span>
+        <label for="pin-setting">작은 창</label>
+        <span><label><input id="pin-setting" type="checkbox"> 항상 위에 작게 띄우기</label></span>
+        <label>설정 파일</label>
+        <span><span id="config-path" class="muted"></span> <button id="open-config" type="button">파일 열기</button></span>
+      </div>
+    </section>
   </main>
 </section>
 
+<script src="common.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

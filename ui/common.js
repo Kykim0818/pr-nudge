@@ -1,0 +1,95 @@
+// 대시보드와 작은 창이 함께 쓰는 것: PR 한 줄을 그리는 방법.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const BELL_OFF = '<svg viewBox="0 0 16 16"><path d="M6.5 13.5h3M4 11h8l-1-1.5V7a3 3 0 0 0-.4-1.5M9.3 4.3A3 3 0 0 0 5 7v2.5L4 11M2 2l12 12"/></svg>';
+
+/** PR 상태를 나타내는 배지들. 가장 중요한 것 하나가 앞에 온다. */
+function badgesFor(pr) {
+  const list = [];
+  const add = (text, tone, title) => list.push({ text, tone, title });
+  switch (pr.turn) {
+    case 'needsMe':
+      if (pr.reRequested) add('재요청', 'red', '내가 리뷰한 뒤 다시 요청받았습니다');
+      else if (pr.viaTeam) add('팀 요청', 'amber', '내가 속한 팀에 온 리뷰 요청입니다');
+      else add('리뷰 필요', 'amber');
+      if (pr.snoozed) add('오늘 알림 끔', '');
+      break;
+    case 'waiting':
+      add('리뷰 대기', 'blue', pr.waitingOn.join(', '));
+      break;
+    case 'ready':
+      add('머지 가능', 'green');
+      break;
+    case 'draft':
+      add('Draft', '');
+      break;
+    default:
+      add(pr.status.split(' · ')[0], pr.mine ? 'amber' : '', pr.status);
+  }
+  if (pr.ciFailed) add('CI 실패', 'red');
+  if (pr.conflict) add('충돌', 'red');
+  if (pr.stale && pr.turn !== 'needsMe') add('방치', 'plain', pr.status);
+  return list;
+}
+
+function dotClass(pr) {
+  if (pr.turn === 'needsMe') return pr.reRequested || pr.stale ? 'dot hot' : 'dot needsMe';
+  if (pr.turn === 'ready') return 'dot ready';
+  if (pr.turn === 'waiting') return 'dot waiting';
+  return 'dot';
+}
+
+/**
+ * PR 한 줄. 누르면 브라우저로 연다.
+ * compact면 배지를 하나만 보여준다(작은 창용). onChange는 "오늘은 그만"을 누른 뒤 다시 그릴 때 부른다.
+ */
+function prRow(pr, { compact = false, onChange } = {}) {
+  const row = el('div', 'pr' + (pr.needsMe ? ' needs-me' : '') + (pr.turn === 'draft' || (pr.stale && !pr.needsMe) ? ' dim' : ''));
+  row.title = `${pr.title}\n${pr.status}`;
+
+  const body = el('div', 'body');
+  body.append(el('div', 'title', pr.title));
+  body.append(el('div', 'meta', compact ? `${pr.key} · ${pr.age}` : `${pr.key} · ${pr.author}${pr.mine ? ' (나)' : ''}`));
+
+  const badges = el('div', 'badges');
+  for (const b of compact ? badgesFor(pr).slice(0, 1) : badgesFor(pr)) {
+    const badge = el('span', 'badge ' + b.tone, b.text);
+    if (b.title) badge.title = b.title;
+    badges.append(badge);
+  }
+
+  row.append(el('span', dotClass(pr)), body, badges);
+  if (!compact) row.append(el('span', 'age', pr.age));
+
+  if (pr.needsMe && !pr.snoozed) {
+    const snooze = el('button', 'icon snooze');
+    snooze.type = 'button';
+    snooze.title = '오늘은 그만: 이 PR의 알림을 내일까지 끕니다';
+    snooze.innerHTML = BELL_OFF;
+    snooze.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await invoke('snooze', { key: pr.key });
+      onChange?.();
+    });
+    row.append(snooze);
+  } else if (!compact) {
+    row.append(el('span', 'icon snooze'));
+  }
+
+  row.addEventListener('click', () => invoke('open_pr', { url: pr.url }));
+  return row;
+}
+
+document.addEventListener('contextmenu', (e) => {
+  if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+});

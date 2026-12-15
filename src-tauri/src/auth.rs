@@ -165,6 +165,22 @@ pub fn gh_login(generation: &AtomicU64, mine: u64, on_code: impl FnOnce(String, 
     }
 }
 
+/// GitHub CLI에서 로그아웃한다. 터미널의 gh 명령도 함께 로그아웃된다.
+pub fn gh_logout(user: Option<&str>) -> Result<(), String> {
+    let gh = gh_path().ok_or("GitHub CLI를 찾을 수 없습니다.")?;
+    let mut cmd = hidden(&gh);
+    cmd.args(["auth", "logout", "--hostname", "github.com"]).env("GH_PROMPT_DISABLED", "1").stdin(Stdio::null());
+    if let Some(user) = user {
+        cmd.args(["--user", user]);
+    }
+    let output = cmd.output().map_err(|e| format!("GitHub CLI를 실행하지 못했습니다: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!("GitHub CLI 로그아웃에 실패했습니다: {}", String::from_utf8_lossy(&output.stderr).trim()))
+    }
+}
+
 /// GitHub CLI 설치를 사용자가 볼 수 있는 터미널 창에서 시작한다.
 /// 패키지 관리자(winget, Homebrew)가 없어 시작하지 못했으면 false.
 pub fn start_gh_install() -> bool {

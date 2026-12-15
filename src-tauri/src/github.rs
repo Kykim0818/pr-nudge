@@ -303,3 +303,27 @@ impl GitHub {
         Ok((result, truncated))
     }
 }
+
+/// 로그인한 계정이 접근할 수 있는 저장소. 최근에 푸시된 순서. 설정 화면에서 골라 추가하는 데 쓴다.
+pub fn list_repos() -> Result<Vec<Value>, String> {
+    const QUERY: &str = "query($after: String) { viewer { repositories(first: 100, after: $after,         affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER],         orderBy: {field: PUSHED_AT, direction: DESC}) { nodes { nameWithOwner isPrivate isArchived } pageInfo { hasNextPage endCursor } } } }";
+    let mut gh = GitHub::new()?;
+    let mut repos = Vec::new();
+    let mut after = Value::Null;
+    // 아주 많은 저장소에 접근할 수 있는 계정에서 끝없이 읽지 않도록 1000개까지만
+    for _ in 0..10 {
+        let mut data = gh.graphql(QUERY, json!({ "after": after }))?;
+        let page = &mut data["viewer"]["repositories"];
+        for node in nodes(&page["nodes"]) {
+            if node["isArchived"] == true {
+                continue;
+            }
+            repos.push(json!({ "name": node["nameWithOwner"], "private": node["isPrivate"] }));
+        }
+        if page["pageInfo"]["hasNextPage"] != true {
+            break;
+        }
+        after = page["pageInfo"]["endCursor"].take();
+    }
+    Ok(repos)
+}

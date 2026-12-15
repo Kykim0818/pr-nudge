@@ -46,6 +46,11 @@ pub fn state_path() -> PathBuf {
     data_dir().join("state.json")
 }
 
+/// 작은 창을 띄워 두었는지와 그 위치. 설정과 달리 사용자가 직접 고칠 일이 없어 따로 둔다.
+pub fn window_path() -> PathBuf {
+    data_dir().join("window.json")
+}
+
 /// 설정 파일이 없으면 빈 템플릿을 만든다. 새로 만들었으면 true.
 pub fn ensure_file() -> bool {
     let path = config_path();
