@@ -1,0 +1,40 @@
+# Builds installers for macOS and Windows. Run it manually from the Actions tab;
+# the installers are attached to the run as artifacts.
+name: build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos
+            args: --target universal-apple-darwin --bundles dmg
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            artifact: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - os: windows-latest
+            name: windows
+            args: --bundles nsis
+            rust_targets: ""
+            artifact: src-tauri/target/release/bundle/nsis/*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - run: npm install --no-fund --no-audit
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npx tauri build ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr-nudge-${{ matrix.name }}
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error

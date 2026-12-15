@@ -1,0 +1,463 @@
+//! 백그라운드에서 GitHub를 조회하고 상태 변화를 알림으로 바꾼다.
+//! 대기는 조건 변수의 타임아웃으로 하므로 쉬는 동안 CPU를 쓰지 않는다.
+
+use crate::config::{self, Config};
+use crate::github::GitHub;
+use crate::model::{self, clip, PullRequest, Turn};
+use chrono::{DateTime, Duration, Local, Utc};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::SystemTime;
+
+#[derive(Clone, Debug)]
+pub struct Notice {
+    pub title: String,
+    pub body: String,
+    /// None이면 클릭 시 대시보드를 연다
+    pub url: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Snapshot {
+    pub prs: Vec<PullRequest>,
+    pub errors: Vec<String>,
+    pub updated: Option<DateTime<Local>>,
+    pub rate_remaining: Option<i64>,
+    pub login: Option<String>,
+    pub repo_count: usize,
+}
+
+impl Snapshot {
+    pub fn needs_me_count(&self) -> usize {
+        self.prs.iter().filter(|p| p.needs_me).count()
+    }
+}
+
+/// 엔진이 바깥(트레이·알림·화면)에 알리는 통로.
+pub trait Sink: Send + Sync + 'static {
+    fn notify(&self, notice: Notice);
+    fn updated(&self);
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct PrState {
+    last_notified: Option<DateTime<Utc>>,
+    snooze_until: Option<DateTime<Utc>>,
+    request_since: Option<DateTime<Utc>>,
+    last_review_seen: Option<DateTime<Utc>>,
+    was_ready: bool,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Persisted {
+    repos: HashSet<String>,
+    prs: HashMap<String, PrState>,
+}
+
+#[derive(Default)]
+struct States {
+    saved: Persisted,
+    /// 근무 시간이 될 때까지 보류한 알림
+    held: Vec<Notice>,
+}
+
+struct Inner {
+    snapshot: Mutex<Arc<Snapshot>>,
+    states: Mutex<States>,
+    force: Mutex<bool>,
+    wake: Condvar,
+    stop: AtomicBool,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[derive(Clone)]
+pub struct Engine {
+    inner: Arc<Inner>,
+}
+
+impl Engine {
+    pub fn new() -> Engine {
+        Engine {
+            inner: Arc::new(Inner {
+                snapshot: Mutex::new(Arc::new(Snapshot::default())),
+                states: Mutex::new(States::default()),
+                force: Mutex::new(false),
+                wake: Condvar::new(),
+                stop: AtomicBool::new(false),
+            }),
+        }
+    }
+
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        lock(&self.inner.snapshot).clone()
+    }
+
+    pub fn start(&self, sink: Arc<dyn Sink>) {
+        lock(&self.inner.states).saved = load_state();
+        let inner = self.inner.clone();
+        std::thread::Builder::new()
+            .name("pr-nudge-engine".into())
+            .spawn(move || Worker::new(inner, Some(sink)).run())
+            .expect("엔진 스레드를 시작하지 못했습니다");
+    }
+
+    pub fn stop(&self) {
+        self.inner.stop.store(true, Ordering::SeqCst);
+        self.inner.wake.notify_all();
+    }
+
+    pub fn refresh_now(&self) {
+        *lock(&self.inner.force) = true;
+        self.inner.wake.notify_all();
+    }
+
+    /// 이 PR의 알림을 내일 0시까지 끈다.
+    pub fn snooze(&self, key: &str) {
+        let tomorrow = (Local::now() + Duration::days(1))
+            .date_naive()
+            .and_hms_opt(0, 0, 0)
+            .and_then(|t| t.and_local_timezone(Local).earliest())
+            .map(|t| t.with_timezone(&Utc));
+        let mut states = lock(&self.inner.states);
+        states.saved.prs.entry(key.to_string()).or_default().snooze_until = tomorrow;
+        save_state(&states.saved);
+    }
+
+    pub fn is_snoozed(&self, key: &str) -> bool {
+        lock(&self.inner.states)
+            .saved
+            .prs
+            .get(key)
+            .and_then(|s| s.snooze_until)
+            .is_some_and(|until| until > Utc::now())
+    }
+
+    /// 알림·상태 저장 없이 한 번만 조회한다(--once).
+    pub fn run_once(&self) -> Result<Arc<Snapshot>, String> {
+        let mut worker = Worker::new(self.inner.clone(), None);
+        worker.cfg = Config::load()?;
+        worker.ensure_client()?;
+        worker.refresh(false);
+        Ok(self.snapshot())
+    }
+}
+
+fn load_state() -> Persisted {
+    // 상태 파일이 없거나 깨졌으면 처음부터 다시 쌓는다
+    std::fs::read_to_string(config::state_path())
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_state(saved: &Persisted) {
+    if let Ok(text) = serde_json::to_string(saved) {
+        let _ = std::fs::write(config::state_path(), text);
+    }
+}
+
+struct Worker {
+    inner: Arc<Inner>,
+    sink: Option<Arc<dyn Sink>>,
+    gh: Option<GitHub>,
+    cfg: Config,
+    cfg_stamp: Option<SystemTime>,
+    last_refresh: Option<DateTime<Utc>>,
+}
+
+impl Worker {
+    fn new(inner: Arc<Inner>, sink: Option<Arc<dyn Sink>>) -> Worker {
+        Worker { inner, sink, gh: None, cfg: Config::default(), cfg_stamp: None, last_refresh: None }
+    }
+
+    fn ensure_client(&mut self) -> Result<&mut GitHub, String> {
+        if self.gh.is_none() {
+            self.gh = Some(GitHub::new()?);
+        }
+        let gh = self.gh.as_mut().expect("방금 채움");
+        if gh.login.is_none() {
+            gh.load_identity()?;
+        }
+        Ok(gh)
+    }
+
+    fn run(mut self) {
+        let mut first = true;
+        while !self.inner.stop.load(Ordering::SeqCst) {
+            let wait_seconds = match self.tick(first) {
+                Ok(seconds) => {
+                    first = false;
+                    seconds
+                }
+                Err(message) => {
+                    self.publish_error(message);
+                    60
+                }
+            };
+            let mut force = lock(&self.inner.force);
+            if !*force {
+                let timeout = std::time::Duration::from_secs(wait_seconds);
+                force = self.inner.wake.wait_timeout(force, timeout).unwrap_or_else(|e| e.into_inner()).0;
+            }
+            drop(force);
+        }
+    }
+
+    /// 한 주기를 돌고, 다음 주기까지 기다릴 초를 돌려준다.
+    fn tick(&mut self, first: bool) -> Result<u64, String> {
+        let config_changed = self.reload_config_if_changed()?;
+        let gh = self.ensure_client()?;
+        let changed = gh.notifications_changed()?;
+        let rate_low = gh.rate_remaining.is_some_and(|r| r < 500);
+        let hint = gh.poll_interval_hint;
+
+        // 한도가 얼마 안 남으면 전체 갱신을 느리게 한다
+        let refresh_minutes = if rate_low { self.cfg.refresh_minutes * 4 } else { self.cfg.refresh_minutes };
+        let overdue = self.last_refresh.is_none_or(|t| (Utc::now() - t).num_minutes() >= refresh_minutes);
+        let forced = std::mem::take(&mut *lock(&self.inner.force));
+
+        if first || changed || forced || config_changed || overdue {
+            self.refresh(true);
+        }
+        self.remind();
+        Ok(self.cfg.poll_seconds.max(hint))
+    }
+
+    fn reload_config_if_changed(&mut self) -> Result<bool, String> {
+        let stamp = std::fs::metadata(config::config_path()).and_then(|m| m.modified()).ok();
+        if stamp == self.cfg_stamp && stamp.is_some() {
+            return Ok(false);
+        }
+        self.cfg = Config::load()?;
+        self.cfg_stamp = stamp;
+        Ok(true)
+    }
+
+    fn publish(&self, snapshot: Snapshot) {
+        *lock(&self.inner.snapshot) = Arc::new(snapshot);
+        if let Some(sink) = &self.sink {
+            sink.updated();
+        }
+    }
+
+    fn publish_error(&self, message: String) {
+        let prev = lock(&self.inner.snapshot).clone();
+        self.publish(Snapshot {
+            prs: prev.prs.clone(),
+            errors: vec![message],
+            updated: prev.updated,
+            rate_remaining: self.gh.as_ref().and_then(|g| g.rate_remaining),
+            login: self.gh.as_ref().and_then(|g| g.login.clone()),
+            repo_count: self.cfg.repos.len(),
+        });
+    }
+
+    fn refresh(&mut self, track: bool) {
+        let prev = lock(&self.inner.snapshot).clone();
+        let now = Utc::now();
+        let cfg = self.cfg.clone();
+        let Some(gh) = self.gh.as_mut() else { return };
+        let me = gh.login.clone().unwrap_or_default();
+
+        let mut snap = Snapshot::default();
+        let mut fetched: HashSet<String> = HashSet::new();
+
+        if cfg.repos.is_empty() {
+            snap.errors.push("감시할 저장소가 없습니다. 트레이 메뉴의 '설정 파일 열기'에서 repos에 주소를 추가하세요.".into());
+        }
+        for bad in &cfg.bad_repos {
+            snap.errors.push(format!("저장소 주소를 해석하지 못했습니다: {bad}"));
+        }
+
+        for repo in &cfg.repos {
+            match gh.fetch_repo(repo) {
+                Ok((mut prs, truncated)) => {
+                    for pr in &mut prs {
+                        model::classify(pr, &me, &gh.teams, &cfg, now);
+                    }
+                    snap.prs.extend(prs);
+                    fetched.insert(repo.full());
+                    if truncated {
+                        snap.errors.push(format!("{}: 열린 PR이 100건을 넘어 최근 갱신된 100건만 표시합니다.", repo.full()));
+                    }
+                }
+                Err(message) => {
+                    snap.errors.push(format!("{}: {message}", repo.full()));
+                    // 실패한 저장소는 직전 결과를 유지한다
+                    snap.prs.extend(prev.prs.iter().filter(|p| p.repo.eq_ignore_ascii_case(&repo.full())).cloned());
+                }
+            }
+        }
+
+        snap.updated = Some(Local::now());
+        snap.rate_remaining = gh.rate_remaining;
+        snap.login = Some(me);
+        snap.repo_count = cfg.repos.len();
+
+        if track {
+            self.diff(&snap.prs, &fetched, now);
+        }
+        self.last_refresh = Some(now);
+        self.publish(snap);
+    }
+
+    /// 직전 상태와 비교해 "내 PR에 리뷰 도착", "머지 가능" 알림을 만들고 리마인드 타이머를 관리한다.
+    fn diff(&self, prs: &[PullRequest], fetched: &HashSet<String>, now: DateTime<Utc>) {
+        let mut guard = lock(&self.inner.states);
+        let states = &mut *guard;
+        let mut alive: HashSet<String> = HashSet::new();
+
+        for pr in prs {
+            let key = pr.key();
+            alive.insert(key.clone());
+            if !fetched.contains(&pr.repo) {
+                continue;
+            }
+            // 처음 보는 저장소는 기존 리뷰를 "새 소식"으로 알리지 않는다
+            let silent = !states.saved.repos.contains(&pr.repo);
+            let st = states.saved.prs.entry(key.clone()).or_default();
+
+            if pr.mine {
+                let seen = st.last_review_seen;
+                // 리뷰어별 마지막 새 리뷰. BTreeMap이라 알림 문구의 순서가 일정하다.
+                let mut fresh: BTreeMap<&str, &str> = BTreeMap::new();
+                for r in pr.reviews.iter().filter(|r| seen.is_none_or(|s| r.submitted_at > s)) {
+                    fresh.insert(&r.author, model::review_state(&r.state));
+                }
+                if let Some(latest) = pr.reviews.iter().map(|r| r.submitted_at).max() {
+                    st.last_review_seen = Some(seen.map_or(latest, |s| s.max(latest)));
+                }
+
+                let ready = pr.turn == Turn::ReadyToMerge;
+                let became_ready = ready && !st.was_ready;
+                st.was_ready = ready;
+
+                if !silent && !fresh.is_empty() {
+                    let who: Vec<String> = fresh.iter().map(|(a, s)| format!("{a} {s}")).collect();
+                    let tail = if became_ready { " → 머지 가능" } else { "" };
+                    states.held.push(Notice {
+                        title: format!("리뷰 도착 · {key}"),
+                        body: format!("{}{tail}\n{}", who.join(", "), pr.title),
+                        url: Some(pr.url.clone()),
+                    });
+                } else if !silent && became_ready {
+                    states.held.push(Notice {
+                        title: format!("머지 가능 · {key}"),
+                        body: pr.title.clone(),
+                        url: Some(pr.url.clone()),
+                    });
+                }
+            }
+
+            if pr.needs_me {
+                let newer = matches!((pr.my_request_since, st.request_since), (Some(new), Some(old)) if new > old);
+                if st.request_since.is_none() || newer {
+                    st.request_since = Some(pr.my_request_since.unwrap_or(now));
+                    st.last_notified = None; // 새 요청·재요청은 즉시 알린다
+                    st.snooze_until = None;
+                }
+            } else {
+                st.request_since = None;
+                st.last_notified = None;
+                st.snooze_until = None;
+            }
+        }
+
+        // 닫힌 PR의 상태는 버린다. 조회에 실패한 저장소의 것은 남겨 둔다.
+        states.saved.prs.retain(|key, _| {
+            let repo = key.rsplit_once('#').map_or("", |(repo, _)| repo);
+            alive.contains(key) || !fetched.contains(repo)
+        });
+        states.saved.repos.extend(fetched.iter().cloned());
+        save_state(&states.saved);
+    }
+
+    fn emit(&self, notice: Notice) {
+        if let Some(sink) = &self.sink {
+            sink.notify(notice);
+        }
+    }
+
+    /// 근무 시간에만 알린다. 그 외 시간에 생긴 소식은 held에 쌓였다가 다음 근무 시간에 나간다.
+    fn remind(&self) {
+        if !self.cfg.is_work_time(Local::now()) {
+            return;
+        }
+        let now = Utc::now();
+        let snapshot = lock(&self.inner.snapshot).clone();
+        let mut guard = lock(&self.inner.states);
+        let states = &mut *guard;
+
+        let held = std::mem::take(&mut states.held);
+        if held.len() > 3 {
+            let titles: Vec<&str> = held.iter().take(3).map(|n| n.title.as_str()).collect();
+            self.emit(Notice { title: format!("내 PR 소식 {}건", held.len()), body: titles.join("\n"), url: None });
+        } else {
+            for notice in held {
+                self.emit(notice);
+            }
+        }
+
+        let mut fresh: Vec<&PullRequest> = Vec::new(); // 아직 한 번도 알리지 않은 요청
+        let mut pending: Vec<&PullRequest> = Vec::new(); // 알림 대상 전체
+        let mut timer_due = false;
+
+        for pr in snapshot.prs.iter().filter(|p| p.needs_me) {
+            if pr.author_is_bot && !self.cfg.notify_bots {
+                continue;
+            }
+            let Some(st) = states.saved.prs.get(&pr.key()) else { continue };
+            if st.snooze_until.is_some_and(|until| until > now) {
+                continue;
+            }
+            pending.push(pr);
+            match st.last_notified {
+                None => fresh.push(pr),
+                Some(last) => {
+                    let minutes = if pr.re_requested { self.cfg.re_request_remind_minutes } else { self.cfg.remind_minutes };
+                    if (now - last).num_minutes() >= minutes {
+                        timer_due = true;
+                    }
+                }
+            }
+        }
+
+        // 새 요청은 그것만 바로, 주기가 돌아오면 대기 중인 것을 한 번에 묶어서 알린다
+        let target = if !fresh.is_empty() {
+            fresh
+        } else if timer_due {
+            pending
+        } else {
+            return;
+        };
+
+        if let [pr] = target.as_slice() {
+            let label = if pr.re_requested { "재리뷰 요청" } else { "리뷰 요청" };
+            self.emit(Notice {
+                title: format!("{label} · {}", pr.key()),
+                body: format!("{}\n{} · {}", pr.title, pr.author, pr.status),
+                url: Some(pr.url.clone()),
+            });
+        } else {
+            let mut lines: Vec<String> = target.iter().take(3).map(|p| format!("{} {}", p.key(), clip(&p.title, 40))).collect();
+            if target.len() > 3 {
+                lines.push(format!("외 {}건", target.len() - 3));
+            }
+            self.emit(Notice { title: format!("내 리뷰를 기다리는 PR {}건", target.len()), body: lines.join("\n"), url: None });
+        }
+
+        for pr in &target {
+            if let Some(st) = states.saved.prs.get_mut(&pr.key()) {
+                st.last_notified = Some(now);
+            }
+        }
+        save_state(&states.saved);
+    }
+}

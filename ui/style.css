@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --bar: #f3f3f3;
+  --text: #1f2328;
+  --muted: #8b949e;
+  --line: #d0d7de;
+  --group: #0969da;
+  --hover: #eaf2fb;
+  --problem: #b42828;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1f24;
+    --bar: #262a31;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --line: #3d444d;
+    --group: #58a6ff;
+    --hover: #2a3340;
+    --problem: #ff7b72;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 system-ui, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  user-select: none;
+  cursor: default;
+}
+header, footer { background: var(--bar); padding: 8px 12px; flex: none; }
+header { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+#summary { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header label { white-space: nowrap; }
+button { font: inherit; padding: 3px 12px; }
+footer { border-top: 1px solid var(--line); min-height: 34px; white-space: pre-wrap; }
+footer.error { color: var(--problem); }
+main { flex: 1; overflow: auto; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--bg); text-align: left; font-weight: 400; color: var(--muted);
+  padding: 5px 8px; border-bottom: 1px solid var(--line);
+}
+td { padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+th.repo { width: 15%; } th.num { width: 52px; } th.author { width: 10%; }
+th.status { width: 23%; } th.updated { width: 76px; } th.act { width: 96px; }
+tr.group td { color: var(--group); padding-top: 10px; border-bottom: 1px solid var(--line); }
+tr.pr:hover { background: var(--hover); }
+tr.needs-me td { font-weight: 600; }
+tr.problem td { color: var(--problem); }
+tr.stale td { color: var(--muted); font-weight: 400; }
+td.act button { font-size: 11px; padding: 1px 6px; }
+#empty { padding: 24px; color: var(--muted); text-align: center; }

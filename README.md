@@ -1,43 +1,41 @@
 # pr-nudge
 
-관심 있는 GitHub 저장소의 PR 상태를 트레이에서 보여주고, 내 리뷰를 기다리는 PR을 리뷰할 때까지 계속 알려주는 Windows 트레이 앱입니다.
+관심 있는 GitHub 저장소의 PR 상태를 트레이(메뉴 막대)에서 보여주고, 내 리뷰를 기다리는 PR을 리뷰할 때까지 계속 알려주는 데스크톱 앱입니다. Windows와 macOS에서 동작합니다.
 
 - 저장소별 열린 PR을 **지금 누구 차례인지** 기준으로 묶어 보여줍니다.
-- 내 리뷰를 기다리는 PR은 리뷰할 때까지 주기적으로 Windows 알림을 띄웁니다. 재리뷰 요청은 더 자주 알립니다.
+- 내 리뷰를 기다리는 PR은 리뷰할 때까지 주기적으로 알림을 띄웁니다. 재리뷰 요청은 더 자주 알립니다.
 - 내 PR에 리뷰가 달리거나 머지 가능해지면 바로 알립니다.
 - 알림이나 목록을 누르면 브라우저에서 해당 PR이 열립니다.
 
 ## 준비물
 
-- Windows 10/11 (기본 포함된 .NET Framework 4.8 사용, 별도 설치 없음)
-- [GitHub CLI](https://cli.github.com) 로그인: `gh auth login`
+[GitHub CLI](https://cli.github.com)에 로그인돼 있어야 합니다.
+
+```sh
+gh auth login
+```
 
 앱은 `gh auth token`으로 받은 토큰을 메모리에만 두고 씁니다. 토큰을 파일에 저장하지 않으며, 본인이 접근할 수 있는 저장소만 조회됩니다.
 
-## 빌드와 실행
+## 설치
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
-```
+Actions 탭의 `build` 워크플로를 수동 실행하면 Windows 설치 파일(`.exe`)과 macOS 디스크 이미지(`.dmg`)가 아티팩트로 올라옵니다.
 
-```powershell
-.\bin\pr-nudge.exe
-```
+- **Windows**: 설치 파일을 실행합니다. 서명이 없어 SmartScreen 경고가 뜰 수 있습니다.
+- **macOS**: 앱을 응용 프로그램 폴더로 옮긴 뒤, 서명이 없으므로 한 번 격리 속성을 지웁니다.
 
-처음 실행하면 `bin\config.json`이 만들어집니다. 트레이 아이콘을 우클릭해 **설정 파일 열기**를 누르고 `repos`에 저장소를 추가하세요. 저장하면 자동으로 다시 읽습니다.
+  ```sh
+  xattr -cr /Applications/pr-nudge.app
+  ```
 
-| 실행 인자 | 동작 |
-|---|---|
-| (없음) | 트레이에서 실행 |
-| `--show` | 대시보드를 연 채로 실행 |
-| `--once` | 한 번 조회해 표준 출력에 요약을 쓰고 종료 |
+처음 실행하면 설정 파일이 만들어집니다. 트레이 아이콘 메뉴의 **설정 파일 열기**에서 `repos`에 저장소를 추가하세요. 저장하면 자동으로 다시 읽습니다.
 
 ## 사용법
 
 - **트레이 아이콘**: 빨간 원의 숫자가 내 리뷰를 기다리는 PR 수입니다. 없으면 초록 체크입니다.
-- **왼쪽 클릭**: 대시보드를 열고 닫습니다. 행을 더블클릭하면 PR이 열립니다.
-- **우클릭**: 내 리뷰 대기 PR 바로가기, 새로고침, 설정 파일, Windows 시작 시 실행, 종료.
-- **대시보드 행 우클릭 → 오늘은 그만 알림**: 그 PR의 알림을 내일까지 끕니다. 재리뷰 요청이 오면 다시 켜집니다.
+- **아이콘 클릭**: Windows는 왼쪽 클릭으로 대시보드를 여닫고 우클릭으로 메뉴를 엽니다. macOS는 클릭하면 메뉴가 열립니다.
+- **메뉴**: 내 리뷰 대기 PR 바로가기, 대시보드, 새로고침, 설정 파일, 로그인 시 자동 실행, 종료.
+- **대시보드**: 행을 더블클릭하면 PR이 열립니다. "오늘은 그만"은 그 PR의 알림을 내일까지 끕니다. 재리뷰 요청이 오면 다시 켜집니다.
 
 ### 대시보드 묶음
 
@@ -48,11 +46,16 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | 리뷰어를 기다리는 중 | 다른 사람의 리뷰 대기 |
 | 작성자가 조치할 차례 | 변경 요청 받음, CI 실패, 충돌, 리뷰어 미지정 |
 | 머지 가능 | 승인됐고 막는 문제가 없음 |
-| Draft | 작업 중 |
+| Draft | 작업 중. 리뷰가 요청돼 있어도 알리지 않음 |
 
-오래 움직임이 없는 PR은 회색으로 표시되고 상태에 "N일 방치"가 붙습니다. 창 아래에는 리뷰어별 대기 건수가 나옵니다.
+오래 움직임이 없는 PR은 흐리게 표시되고 상태에 "N일 방치"가 붙습니다. 창 아래에는 리뷰어별 대기 건수가 나옵니다.
 
 ## 설정 (`config.json`)
+
+| OS | 위치 |
+|---|---|
+| Windows | `%APPDATA%\dev.prnudge.desktop\config.json` |
+| macOS | `~/Library/Application Support/dev.prnudge.desktop/config.json` |
 
 | 항목 | 기본값 | 설명 |
 |---|---|---|
@@ -67,16 +70,50 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | `draftStaleDays` | 10 | Draft를 방치로 표시하는 일수 |
 | `notifyBots` | false | 봇이 만든 PR의 리뷰 요청도 알릴지 |
 
-## 동작 방식과 부하
+`PR_NUDGE_DIR` 환경 변수를 주면 그 폴더의 설정과 상태 파일을 씁니다.
+
+## 동작 방식
 
 - 1분마다 GitHub 알림함에 변화가 있는지만 조건부 요청으로 확인합니다. 변화가 없으면 GitHub 호출 한도를 쓰지 않습니다.
 - 변화가 있거나 `refreshMinutes`가 지나면 저장소당 요청 1회로 PR 상태를 읽습니다.
-- 대기는 OS 타이머로 하므로 쉬는 동안 CPU를 쓰지 않습니다. 측정값: 유휴 CPU 0%, 조회 1회에 약 16ms, 메모리(private) 약 33MB.
+- 조회와 알림은 Rust 백그라운드 스레드가 맡습니다. 대시보드 창은 열 때만 만들고 닫으면 없애므로, 평소에는 화면 엔진이 메모리를 쓰지 않습니다.
 - 호출 한도가 500 아래로 내려가면 전체 갱신 주기를 4배로 늘립니다.
+
+## 개발
+
+Rust와 Node.js가 필요합니다. Windows는 Visual Studio Build Tools(C++)도 필요합니다.
+
+```sh
+npm install
+```
+
+```sh
+npx tauri dev
+```
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+| 실행 인자 | 동작 |
+|---|---|
+| (없음) | 트레이에서 실행 |
+| `--show` | 대시보드를 연 채로 실행 |
+| `--once` | 한 번 조회해 표준 출력에 요약을 쓰고 종료 |
+
+| 경로 | 내용 |
+|---|---|
+| `src-tauri/src/model.rs` | PR 모델과 "누구 차례" 분류 |
+| `src-tauri/src/github.rs` | GitHub 조회 |
+| `src-tauri/src/engine.rs` | 주기 조회와 알림 규칙 |
+| `src-tauri/src/main.rs` | 트레이, 알림, 창, 화면에 넘기는 데이터 |
+| `ui/` | 대시보드 화면 (빌드 단계 없는 HTML/CSS/JS) |
+| `legacy/` | 처음 만든 Windows 전용 버전(C#). 새 버전 검증이 끝나면 지울 예정 |
+| `spike/` | 알림 클릭 감지 시험판 |
 
 ## 제한
 
 - github.com만 지원합니다(GitHub Enterprise Server 미지원).
 - 저장소당 최근 갱신된 열린 PR 100건까지 읽습니다.
 - 나와 무관한 PR의 변화는 최대 `refreshMinutes`만큼 늦게 반영됩니다.
-- 설정과 상태 파일은 실행 파일 옆(`bin\`)에 둡니다. 폴더째 옮기면 그대로 동작합니다.
+- Windows에서 알림 클릭은 알림이 화면에 떠 있는 동안만 PR을 엽니다. 알림 센터로 넘어간 뒤에는 트레이 메뉴에서 여세요.
