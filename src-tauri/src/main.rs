@@ -1,6 +1,7 @@
 // pr-nudge: 관심 저장소의 PR 상태를 트레이에서 보여주고, 내 리뷰를 기다리는 PR을 계속 알려준다.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod auth;
 mod config;
 mod engine;
 mod github;
@@ -10,9 +11,10 @@ use engine::{Engine, Notice, Sink, Snapshot};
 use model::{clip, PullRequest, Turn};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_autostart::ManagerExt as _;
@@ -54,18 +56,33 @@ fn open_url(app: &AppHandle, url: &str) {
     }
 }
 
-/// 대시보드 창은 열 때만 만들고 닫으면 없앤다. 창이 없을 때는 WebView가 메모리를 쓰지 않는다.
+/// 진행 중인 로그인을 구분하는 번호. 취소하거나 새로 시작하면 올라가서 이전 대기를 멈춘다.
+#[derive(Default)]
+struct LoginState {
+    generation: AtomicU64,
+}
+
 fn show_dashboard(app: &AppHandle) {
+    show_window(app, false);
+}
+
+/// 대시보드 창은 열 때만 만들고 닫으면 없앤다. 창이 없을 때는 WebView가 메모리를 쓰지 않는다.
+/// `settings`가 true면 설정 화면으로 연다.
+fn show_window(app: &AppHandle, settings: bool) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        if settings {
+            let _ = app.emit("open-settings", ());
+        }
         return;
     }
     // 메뉴·트레이 이벤트 처리 중에 창을 바로 만들면 Windows에서 멈출 수 있어 다른 스레드에서 만든다
     let app = app.clone();
+    let page = if settings { "index.html#settings" } else { "index.html" };
     std::thread::spawn(move || {
-        let _ = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App("index.html".into()))
+        let _ = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App(page.into()))
             .title("pr-nudge")
             .inner_size(1080.0, 640.0)
             .min_inner_size(640.0, 320.0)
@@ -96,9 +113,7 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "dashboard", "대시보드 열기", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "refresh", "지금 새로고침", true, None::<&str>)?)?;
-    menu.append(&MenuItem::with_id(app, "config", "설정 파일 열기", true, None::<&str>)?)?;
-    let autostart = app.autolaunch().is_enabled().unwrap_or(false);
-    menu.append(&CheckMenuItem::with_id(app, "autostart", "로그인 시 자동 실행", true, autostart, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "settings", "설정", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?)?;
     Ok(menu)
@@ -108,12 +123,13 @@ fn update_tray(app: &AppHandle) {
     let snapshot = app.state::<Engine>().snapshot();
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
     let count = snapshot.needs_me_count();
-    let error = !snapshot.errors.is_empty() && snapshot.prs.is_empty();
+    let error = snapshot.needs_login || (!snapshot.errors.is_empty() && snapshot.prs.is_empty());
 
     if let Ok(icon) = Image::from_bytes(tray_icon(count, error)) {
         let _ = tray.set_icon(Some(icon));
     }
     let tip = match snapshot.updated {
+        _ if snapshot.needs_login => "pr-nudge · 로그인 필요".to_string(),
         Some(_) => format!("pr-nudge · 내 리뷰 대기 {count}건 · 열린 PR {}건", snapshot.prs.len()),
         None => "pr-nudge · 불러오는 중".to_string(),
     };
@@ -131,14 +147,7 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "dashboard" => show_dashboard(app),
         "refresh" => app.state::<Engine>().refresh_now(),
-        "config" => {
-            let _ = app.opener().open_path(config::config_path().to_string_lossy(), None::<&str>);
-        }
-        "autostart" => {
-            let auto = app.autolaunch();
-            let _ = if auto.is_enabled().unwrap_or(false) { auto.disable() } else { auto.enable() };
-            update_tray(app);
-        }
+        "settings" => show_window(app, true),
         "quit" => {
             app.state::<Engine>().stop();
             app.exit(0);
@@ -248,6 +257,8 @@ fn get_snapshot(engine: tauri::State<'_, Engine>) -> Value {
         "updated": snapshot.updated.map(|t| t.format("%H:%M").to_string()),
         "rateRemaining": snapshot.rate_remaining,
         "errors": snapshot.errors,
+        "needsLogin": snapshot.needs_login,
+        "appLoginAvailable": !auth::CLIENT_ID.is_empty(),
         "load": reviewer_load(&snapshot.prs),
         "prs": rows,
     })
@@ -266,6 +277,78 @@ fn snooze(engine: tauri::State<'_, Engine>, key: String) {
 #[tauri::command]
 fn open_pr(app: AppHandle, url: String) {
     open_url(&app, &url);
+}
+
+/// 앱 로그인을 시작한다. 브라우저에 입력할 코드를 돌려주고, 승인을 기다리는 일은 뒤에서 계속한다.
+/// 결과는 "login-result" 이벤트로 알린다.
+#[tauri::command(async)]
+fn login_start(app: AppHandle) -> Result<Value, String> {
+    let agent = github::new_agent()?;
+    let code = auth::request_device_code(&agent)?;
+    let mine = app.state::<LoginState>().generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let info = json!({ "userCode": code.user_code, "verificationUri": code.verification_uri });
+    open_url(&app, &code.verification_uri);
+
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let generation = &handle.state::<LoginState>().generation;
+        let result = auth::wait_for_token(&agent, &code, generation, mine).and_then(|token| auth::store_token(&token));
+        if generation.load(Ordering::SeqCst) != mine {
+            return; // 취소됐거나 새 로그인이 시작됐다
+        }
+        match result {
+            Ok(()) => {
+                handle.state::<Engine>().reset_auth();
+                let _ = handle.emit("login-result", json!({ "ok": true }));
+            }
+            Err(message) => {
+                let _ = handle.emit("login-result", json!({ "ok": false, "message": message }));
+            }
+        }
+    });
+    Ok(info)
+}
+
+#[tauri::command]
+fn login_cancel(login: tauri::State<'_, LoginState>) {
+    login.generation.fetch_add(1, Ordering::SeqCst);
+}
+
+/// 앱 로그인 토큰을 지운다. gh CLI 로그인은 건드리지 않는다.
+#[tauri::command]
+fn logout(engine: tauri::State<'_, Engine>) {
+    auth::clear_token();
+    engine.reset_auth();
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle, engine: tauri::State<'_, Engine>) -> Result<Value, String> {
+    let snapshot = engine.snapshot();
+    Ok(json!({
+        "config": config::load_raw()?,
+        "autostart": app.autolaunch().is_enabled().unwrap_or(false),
+        "configPath": config::config_path().to_string_lossy(),
+        "login": snapshot.login,
+        "auth": snapshot.auth,
+        "needsLogin": snapshot.needs_login,
+    }))
+}
+
+#[tauri::command]
+fn save_settings(app: AppHandle, engine: tauri::State<'_, Engine>, config: config::Raw, autostart: bool) -> Result<(), String> {
+    config::save_raw(config)?;
+    let auto = app.autolaunch();
+    if auto.is_enabled().unwrap_or(false) != autostart {
+        let result = if autostart { auto.enable() } else { auto.disable() };
+        result.map_err(|e| format!("자동 실행 설정을 바꾸지 못했습니다: {e}"))?;
+    }
+    engine.refresh_now();
+    Ok(())
+}
+
+#[tauri::command]
+fn open_config_file(app: AppHandle) {
+    let _ = app.opener().open_path(config::config_path().to_string_lossy(), None::<&str>);
 }
 
 /// 한 번 조회해 표준 출력에 요약을 쓴다. 트레이 없이 상태만 확인할 때 쓴다.
@@ -301,6 +384,7 @@ fn main() {
         std::process::exit(print_once());
     }
     let show_at_start = args.iter().any(|a| a == "--show");
+    let show_settings = args.iter().any(|a| a == "--settings");
 
     let app = tauri::Builder::default()
         // 이미 실행 중이면 새로 띄우지 않고 기존 인스턴스의 대시보드를 연다
@@ -309,7 +393,19 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Engine::new())
-        .invoke_handler(tauri::generate_handler![get_snapshot, refresh, snooze, open_pr])
+        .manage(LoginState::default())
+        .invoke_handler(tauri::generate_handler![
+            get_snapshot,
+            refresh,
+            snooze,
+            open_pr,
+            login_start,
+            login_cancel,
+            logout,
+            get_settings,
+            save_settings,
+            open_config_file
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
 
@@ -357,10 +453,12 @@ fn main() {
                     .notification()
                     .builder()
                     .title("pr-nudge 시작")
-                    .body("트레이 아이콘 메뉴의 '설정 파일 열기'에서 감시할 저장소를 추가하세요.")
+                    .body("트레이 아이콘 메뉴의 '설정'에서 감시할 저장소를 추가하세요.")
                     .show();
             }
-            if show_at_start {
+            if show_settings {
+                show_window(&handle, true);
+            } else if show_at_start {
                 show_dashboard(&handle);
             }
             Ok(())

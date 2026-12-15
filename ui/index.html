@@ -7,29 +7,111 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <div id="summary">불러오는 중…</div>
-  <label><input type="checkbox" id="only-mine"> 나와 관련된 것만</label>
-  <button id="refresh" type="button">새로고침</button>
-</header>
-<main>
-  <table>
-    <thead>
-      <tr>
-        <th class="repo">저장소</th>
-        <th class="num">#</th>
-        <th>제목</th>
-        <th class="author">작성자</th>
-        <th class="status">상태</th>
-        <th class="updated">갱신</th>
-        <th class="act"></th>
-      </tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <p id="empty" hidden>표시할 PR이 없습니다.</p>
-</main>
-<footer id="footer"></footer>
+
+<!-- PR 목록 -->
+<section id="view-list" class="view">
+  <header>
+    <div id="summary">불러오는 중…</div>
+    <label><input type="checkbox" id="only-mine"> 나와 관련된 것만</label>
+    <button id="refresh" type="button">새로고침</button>
+    <button id="open-settings" type="button">설정</button>
+  </header>
+  <main>
+    <div id="login" class="panel" hidden>
+      <h2>GitHub 로그인이 필요합니다</h2>
+      <div id="login-idle">
+        <p id="login-hint"></p>
+        <button id="login-start" type="button" class="primary">GitHub로 로그인</button>
+      </div>
+      <div id="login-pending" hidden>
+        <p>브라우저에 열린 GitHub 페이지에 아래 코드를 입력하고 승인하세요.</p>
+        <div class="code-row">
+          <code id="login-code"></code>
+          <button id="login-copy" type="button">코드 복사</button>
+        </div>
+        <p class="muted">페이지가 열리지 않았다면 <span id="login-uri"></span> 로 직접 접속하세요. 승인하면 이 화면이 자동으로 바뀝니다.</p>
+        <button id="login-cancel" type="button">취소</button>
+      </div>
+      <p id="login-error" class="error-text" hidden></p>
+    </div>
+
+    <table id="table">
+      <thead>
+        <tr>
+          <th class="repo">저장소</th>
+          <th class="num">#</th>
+          <th>제목</th>
+          <th class="author">작성자</th>
+          <th class="status">상태</th>
+          <th class="updated">갱신</th>
+          <th class="act"></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" hidden>표시할 PR이 없습니다.</p>
+  </main>
+  <footer id="footer"></footer>
+</section>
+
+<!-- 설정 -->
+<section id="view-settings" class="view" hidden>
+  <header>
+    <div class="title">설정</div>
+    <button id="settings-cancel" type="button">닫기</button>
+    <button id="settings-save" type="button" class="primary">저장</button>
+  </header>
+  <main class="settings">
+    <p id="settings-error" class="error-text" hidden></p>
+
+    <h3>계정</h3>
+    <div class="row">
+      <span id="account"></span>
+      <button id="logout" type="button" hidden>로그아웃</button>
+    </div>
+
+    <h3>감시할 저장소</h3>
+    <ul id="repo-list"></ul>
+    <div class="row">
+      <input id="repo-input" type="text" placeholder="owner/name 또는 https://github.com/owner/name" spellcheck="false">
+      <button id="repo-add" type="button">추가</button>
+    </div>
+
+    <h3>알림</h3>
+    <div class="grid">
+      <label for="remind">리뷰 대기 반복 알림</label>
+      <span><input id="remind" type="number" min="5" step="5"> 분마다</span>
+      <label for="re-remind">재리뷰 요청 반복 알림</label>
+      <span><input id="re-remind" type="number" min="5" step="5"> 분마다</span>
+      <label>알림을 띄울 요일</label>
+      <span id="days"></span>
+      <label for="work-start">알림을 띄울 시간</label>
+      <span><input id="work-start" type="time"> ~ <input id="work-end" type="time"></span>
+      <label for="notify-bots">봇이 만든 PR</label>
+      <span><label><input id="notify-bots" type="checkbox"> 리뷰 요청을 알림</label></span>
+    </div>
+    <p class="muted">알림 시간 밖에 생긴 소식은 다음 알림 시간에 한 번에 전달됩니다.</p>
+
+    <h3>표시</h3>
+    <div class="grid">
+      <label for="stale">방치로 표시</label>
+      <span><input id="stale" type="number" min="1"> 일 이상 움직임 없음</span>
+      <label for="draft-stale">Draft를 방치로 표시</label>
+      <span><input id="draft-stale" type="number" min="1"> 일 이상 움직임 없음</span>
+      <label for="refresh-min">전체 상태 갱신</label>
+      <span><input id="refresh-min" type="number" min="1"> 분마다 (변화가 감지되면 즉시)</span>
+    </div>
+
+    <h3>기타</h3>
+    <div class="grid">
+      <label for="autostart">자동 실행</label>
+      <span><label><input id="autostart" type="checkbox"> 컴퓨터에 로그인하면 pr-nudge 시작</label></span>
+      <label>설정 파일</label>
+      <span><span id="config-path" class="muted"></span> <button id="open-config" type="button">파일 열기</button></span>
+    </div>
+  </main>
+</section>
+
 <script src="app.js"></script>
 </body>
 </html>

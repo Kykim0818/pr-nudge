@@ -1,11 +1,11 @@
 //! github.com API 클라이언트. 토큰은 gh CLI에서 받아 메모리에만 둔다.
 
+use crate::auth::{self, Source, NEED_LOGIN};
 use crate::config::RepoRef;
 use crate::model::{clip, PendingReviewer, PullRequest, Review, Turn};
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,47 +47,13 @@ struct Response {
 pub struct GitHub {
     agent: ureq::Agent,
     token: Option<String>,
+    pub source: Option<Source>,
     notifications_last_modified: Option<String>,
     pub login: Option<String>,
     /// 내가 속한 팀, 소문자 "org/slug"
     pub teams: HashSet<String>,
     pub rate_remaining: Option<i64>,
     pub poll_interval_hint: u64,
-}
-
-/// GUI 앱은 셸의 PATH를 물려받지 못할 수 있어(특히 macOS) 흔한 설치 경로도 시도한다.
-fn gh_candidates() -> Vec<&'static str> {
-    let mut list = vec!["gh"];
-    if cfg!(target_os = "macos") {
-        list.extend(["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]);
-    } else if cfg!(unix) {
-        list.extend(["/usr/bin/gh", "/usr/local/bin/gh", "/home/linuxbrew/.linuxbrew/bin/gh"]);
-    }
-    list
-}
-
-fn read_token() -> Result<String, String> {
-    let mut found = false;
-    for gh in gh_candidates() {
-        let mut cmd = Command::new(gh);
-        cmd.args(["auth", "token", "--hostname", "github.com"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: 콘솔 창이 깜빡이지 않게
-        }
-        let Ok(output) = cmd.output() else { continue };
-        found = true;
-        let token = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if output.status.success() && !token.is_empty() {
-            return Ok(token);
-        }
-    }
-    Err(if found {
-        "gh 로그인이 필요합니다. 터미널에서 'gh auth login'을 실행하세요.".to_string()
-    } else {
-        "gh CLI를 찾을 수 없습니다. https://cli.github.com 에서 설치하세요.".to_string()
-    })
 }
 
 fn date(v: &Value) -> Option<DateTime<Utc>> {
@@ -115,18 +81,22 @@ fn reviewer(node: &Value) -> Option<(String, bool)> {
     }
 }
 
+/// OS 인증서 저장소를 쓰는 HTTP 클라이언트. 사내 프록시가 자체 인증서로 TLS를 검사해도 동작하게 하기 위함.
+pub fn new_agent() -> Result<ureq::Agent, String> {
+    let tls = native_tls::TlsConnector::new().map_err(|e| format!("TLS 초기화 실패: {e}"))?;
+    Ok(ureq::AgentBuilder::new()
+        .tls_connector(Arc::new(tls))
+        .timeout(Duration::from_secs(20))
+        .try_proxy_from_env(true)
+        .build())
+}
+
 impl GitHub {
     pub fn new() -> Result<GitHub, String> {
-        // OS 인증서 저장소를 쓴다. 사내 프록시가 자체 인증서로 TLS를 검사해도 동작하게 하기 위함.
-        let tls = native_tls::TlsConnector::new().map_err(|e| format!("TLS 초기화 실패: {e}"))?;
-        let agent = ureq::AgentBuilder::new()
-            .tls_connector(Arc::new(tls))
-            .timeout(Duration::from_secs(20))
-            .try_proxy_from_env(true)
-            .build();
         Ok(GitHub {
-            agent,
+            agent: new_agent()?,
             token: None,
+            source: None,
             notifications_last_modified: None,
             login: None,
             teams: HashSet::new(),
@@ -140,8 +110,9 @@ impl GitHub {
             let token = match &self.token {
                 Some(t) => t.clone(),
                 None => {
-                    let t = read_token()?;
+                    let (t, source) = auth::current().ok_or_else(|| NEED_LOGIN.to_string())?;
                     self.token = Some(t.clone());
+                    self.source = Some(source);
                     t
                 }
             };
@@ -173,13 +144,22 @@ impl GitHub {
             if rate_remaining.is_some() {
                 self.rate_remaining = rate_remaining;
             }
-            if status == 401 && attempt == 0 {
-                self.token = None; // gh에서 토큰이 갱신됐을 수 있으니 한 번 다시 읽는다
-                continue;
+            if status == 401 {
+                self.token = None;
+                if attempt == 0 {
+                    continue; // 토큰이 갱신됐을 수 있으니 한 번 다시 읽는다
+                }
+                // 다시 읽은 토큰도 거부됐다. 앱 로그인 토큰이면 지우고 다시 로그인하게 한다.
+                return Err(if self.source == Some(Source::App) {
+                    auth::clear_token();
+                    NEED_LOGIN.to_string()
+                } else {
+                    "GitHub가 gh CLI의 토큰을 거부했습니다. 터미널에서 'gh auth login'을 다시 실행하세요.".to_string()
+                });
             }
             return Ok(Response { status, body, poll_interval, last_modified });
         }
-        Err("인증에 실패했습니다.".to_string())
+        Err(NEED_LOGIN.to_string())
     }
 
     fn graphql(&mut self, query: &str, variables: Value) -> Result<Value, String> {

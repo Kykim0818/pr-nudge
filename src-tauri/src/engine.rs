@@ -1,6 +1,7 @@
 //! 백그라운드에서 GitHub를 조회하고 상태 변화를 알림으로 바꾼다.
 //! 대기는 조건 변수의 타임아웃으로 하므로 쉬는 동안 CPU를 쓰지 않는다.
 
+use crate::auth::NEED_LOGIN;
 use crate::config::{self, Config};
 use crate::github::GitHub;
 use crate::model::{self, clip, PullRequest, Turn};
@@ -27,6 +28,10 @@ pub struct Snapshot {
     pub rate_remaining: Option<i64>,
     pub login: Option<String>,
     pub repo_count: usize,
+    /// 쓸 수 있는 토큰이 없어 로그인이 필요한 상태
+    pub needs_login: bool,
+    /// 토큰 출처: "gh"(gh CLI) 또는 "app"(앱 로그인)
+    pub auth: Option<&'static str>,
 }
 
 impl Snapshot {
@@ -71,6 +76,7 @@ struct Inner {
     force: Mutex<bool>,
     wake: Condvar,
     stop: AtomicBool,
+    reset_auth: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -91,6 +97,7 @@ impl Engine {
                 force: Mutex::new(false),
                 wake: Condvar::new(),
                 stop: AtomicBool::new(false),
+                reset_auth: AtomicBool::new(false),
             }),
         }
     }
@@ -116,6 +123,12 @@ impl Engine {
     pub fn refresh_now(&self) {
         *lock(&self.inner.force) = true;
         self.inner.wake.notify_all();
+    }
+
+    /// 로그인·로그아웃 뒤에 부른다. 기억해 둔 토큰과 계정을 버리고 바로 다시 조회한다.
+    pub fn reset_auth(&self) {
+        self.inner.reset_auth.store(true, Ordering::SeqCst);
+        self.refresh_now();
     }
 
     /// 이 PR의 알림을 내일 0시까지 끈다.
@@ -170,11 +183,13 @@ struct Worker {
     cfg: Config,
     cfg_stamp: Option<SystemTime>,
     last_refresh: Option<DateTime<Utc>>,
+    /// 로그인 필요 알림을 이미 띄웠는지. 로그인될 때까지 한 번만 알린다.
+    login_notified: bool,
 }
 
 impl Worker {
     fn new(inner: Arc<Inner>, sink: Option<Arc<dyn Sink>>) -> Worker {
-        Worker { inner, sink, gh: None, cfg: Config::default(), cfg_stamp: None, last_refresh: None }
+        Worker { inner, sink, gh: None, cfg: Config::default(), cfg_stamp: None, last_refresh: None, login_notified: false }
     }
 
     fn ensure_client(&mut self) -> Result<&mut GitHub, String> {
@@ -194,6 +209,7 @@ impl Worker {
             let wait_seconds = match self.tick(first) {
                 Ok(seconds) => {
                     first = false;
+                    self.login_notified = false;
                     seconds
                 }
                 Err(message) => {
@@ -212,6 +228,10 @@ impl Worker {
 
     /// 한 주기를 돌고, 다음 주기까지 기다릴 초를 돌려준다.
     fn tick(&mut self, first: bool) -> Result<u64, String> {
+        if self.inner.reset_auth.swap(false, Ordering::SeqCst) {
+            self.gh = None;
+            self.last_refresh = None;
+        }
         let config_changed = self.reload_config_if_changed()?;
         let gh = self.ensure_client()?;
         let changed = gh.notifications_changed()?;
@@ -247,15 +267,30 @@ impl Worker {
         }
     }
 
-    fn publish_error(&self, message: String) {
+    fn publish_error(&mut self, message: String) {
         let prev = lock(&self.inner.snapshot).clone();
+        let needs_login = message == NEED_LOGIN;
+        if needs_login {
+            // 다른 계정의 PR이 남아 보이지 않게 비우고, 다음에 토큰을 처음부터 다시 찾는다
+            self.gh = None;
+            if !self.login_notified {
+                self.login_notified = true;
+                self.emit(Notice {
+                    title: NEED_LOGIN.to_string(),
+                    body: "이 알림을 누르거나 트레이 아이콘에서 대시보드를 열어 로그인하세요.".to_string(),
+                    url: None,
+                });
+            }
+        }
         self.publish(Snapshot {
-            prs: prev.prs.clone(),
+            prs: if needs_login { Vec::new() } else { prev.prs.clone() },
             errors: vec![message],
             updated: prev.updated,
             rate_remaining: self.gh.as_ref().and_then(|g| g.rate_remaining),
             login: self.gh.as_ref().and_then(|g| g.login.clone()),
             repo_count: self.cfg.repos.len(),
+            needs_login,
+            auth: self.gh.as_ref().and_then(|g| g.source).map(|s| s.label()),
         });
     }
 
@@ -270,7 +305,7 @@ impl Worker {
         let mut fetched: HashSet<String> = HashSet::new();
 
         if cfg.repos.is_empty() {
-            snap.errors.push("감시할 저장소가 없습니다. 트레이 메뉴의 '설정 파일 열기'에서 repos에 주소를 추가하세요.".into());
+            snap.errors.push("감시할 저장소가 없습니다. 설정에서 저장소를 추가하세요.".into());
         }
         for bad in &cfg.bad_repos {
             snap.errors.push(format!("저장소 주소를 해석하지 못했습니다: {bad}"));
@@ -299,6 +334,7 @@ impl Worker {
         snap.updated = Some(Local::now());
         snap.rate_remaining = gh.rate_remaining;
         snap.login = Some(me);
+        snap.auth = gh.source.map(|s| s.label());
         snap.repo_count = cfg.repos.len();
 
         if track {

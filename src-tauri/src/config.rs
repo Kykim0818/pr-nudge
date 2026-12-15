@@ -1,7 +1,7 @@
 //! 설정 파일(config.json) 읽기와 저장 위치.
 
 use chrono::{DateTime, Datelike, Local, NaiveTime};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// 설정과 상태 파일을 두는 폴더. 앱 식별자와 같은 이름을 쓴다.
@@ -82,20 +82,21 @@ impl RepoRef {
     }
 }
 
-#[derive(Deserialize)]
+/// 설정 파일에 적힌 그대로의 값. 설정 화면이 읽고 쓰는 형태이기도 하다.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
-struct Raw {
-    repos: Vec<String>,
-    poll_seconds: u64,
-    refresh_minutes: i64,
-    remind_minutes: i64,
-    re_request_remind_minutes: i64,
-    work_days: Vec<u32>,
-    work_start: String,
-    work_end: String,
-    stale_days: i64,
-    draft_stale_days: i64,
-    notify_bots: bool,
+pub struct Raw {
+    pub repos: Vec<String>,
+    pub poll_seconds: u64,
+    pub refresh_minutes: i64,
+    pub remind_minutes: i64,
+    pub re_request_remind_minutes: i64,
+    pub work_days: Vec<u32>,
+    pub work_start: String,
+    pub work_end: String,
+    pub stale_days: i64,
+    pub draft_stale_days: i64,
+    pub notify_bots: bool,
 }
 
 impl Default for Raw {
@@ -114,6 +115,42 @@ impl Default for Raw {
             notify_bots: false,
         }
     }
+}
+
+pub fn load_raw() -> Result<Raw, String> {
+    let text = std::fs::read_to_string(config_path()).map_err(|e| format!("설정 파일을 읽지 못했습니다: {e}"))?;
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| format!("설정 파일 형식이 잘못됐습니다: {e}"))
+}
+
+/// 설정 화면에서 받은 값을 검증해 저장한다. 저장소 주소는 "owner/name"으로 정리한다.
+pub fn save_raw(mut raw: Raw) -> Result<(), String> {
+    let mut repos: Vec<String> = Vec::new();
+    for text in &raw.repos {
+        let repo = RepoRef::parse(text).ok_or_else(|| format!("저장소 주소를 해석하지 못했습니다: {text}"))?;
+        if !repos.iter().any(|r| r.eq_ignore_ascii_case(&repo.full())) {
+            repos.push(repo.full());
+        }
+    }
+    raw.repos = repos;
+    for (label, value) in [("근무 시작", &raw.work_start), ("근무 종료", &raw.work_end)] {
+        NaiveTime::parse_from_str(value, "%H:%M").map_err(|_| format!("{label} 시각은 09:00 형식이어야 합니다."))?;
+    }
+    if raw.work_start >= raw.work_end {
+        return Err("근무 종료 시각은 시작 시각보다 늦어야 합니다.".into());
+    }
+    raw.work_days.retain(|d| *d < 7);
+    raw.work_days.sort_unstable();
+    raw.work_days.dedup();
+    raw.poll_seconds = raw.poll_seconds.max(60);
+    raw.refresh_minutes = raw.refresh_minutes.max(1);
+    raw.remind_minutes = raw.remind_minutes.max(5);
+    raw.re_request_remind_minutes = raw.re_request_remind_minutes.max(5);
+    raw.stale_days = raw.stale_days.max(1);
+    raw.draft_stale_days = raw.draft_stale_days.max(1);
+
+    let text = serde_json::to_string_pretty(&raw).map_err(|e| e.to_string())?;
+    let _ = std::fs::create_dir_all(data_dir());
+    std::fs::write(config_path(), text + "\n").map_err(|e| format!("설정 파일을 저장하지 못했습니다: {e}"))
 }
 
 #[derive(Clone, Debug)]
@@ -174,11 +211,7 @@ impl Config {
     }
 
     pub fn load() -> Result<Config, String> {
-        let text = std::fs::read_to_string(config_path())
-            .map_err(|e| format!("설정 파일을 읽지 못했습니다: {e}"))?;
-        let raw: Raw = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-            .map_err(|e| format!("설정 파일 형식이 잘못됐습니다: {e}"))?;
-        Ok(Config::from_raw(raw))
+        Ok(Config::from_raw(load_raw()?))
     }
 
     pub fn is_work_time(&self, now: DateTime<Local>) -> bool {
@@ -201,5 +234,32 @@ mod tests {
         assert_eq!(RepoRef::parse("git@github.com:o/r.git"), Some(want.clone()));
         assert_eq!(RepoRef::parse("https://github.com/o/r/pulls"), Some(want));
         assert_eq!(RepoRef::parse("just-a-name"), None);
+    }
+
+    #[test]
+    fn save_normalizes_and_rejects_bad_input() {
+        let dir = std::env::temp_dir().join(format!("pr-nudge-test-{}", std::process::id()));
+        std::env::set_var("PR_NUDGE_DIR", &dir);
+
+        let mut raw = Raw::default();
+        raw.repos = vec!["https://github.com/o/r.git".into(), "O/R".into(), "o/other".into()];
+        raw.remind_minutes = 1;
+        raw.work_days = vec![5, 1, 1, 9];
+        save_raw(raw.clone()).unwrap();
+
+        let saved = load_raw().unwrap();
+        assert_eq!(saved.repos, ["o/r", "o/other"]);
+        assert_eq!(saved.remind_minutes, 5);
+        assert_eq!(saved.work_days, [1, 5]);
+
+        raw.repos = vec!["not a repo".into()];
+        assert!(save_raw(raw.clone()).is_err());
+        raw.repos.clear();
+        raw.work_start = "19:00".into();
+        assert!(save_raw(raw).is_err());
+        // 거부된 저장은 파일을 바꾸지 않는다
+        assert_eq!(load_raw().unwrap().repos, ["o/r", "o/other"]);
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

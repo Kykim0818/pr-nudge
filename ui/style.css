@@ -24,8 +24,6 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body {
-  display: flex;
-  flex-direction: column;
   background: var(--bg);
   color: var(--text);
   font: 13px/1.45 system-ui, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
@@ -56,3 +54,39 @@ tr.problem td { color: var(--problem); }
 tr.stale td { color: var(--muted); font-weight: 400; }
 td.act button { font-size: 11px; padding: 1px 6px; }
 #empty { padding: 24px; color: var(--muted); text-align: center; }
+
+/* 화면 전환 */
+.view { display: flex; flex-direction: column; height: 100%; }
+.view[hidden] { display: none; }
+header .title { flex: 1; font-weight: 600; }
+button.primary { font-weight: 600; }
+.muted { color: var(--muted); }
+.error-text { color: var(--problem); }
+[hidden] { display: none !important; }
+
+/* 로그인 */
+.panel { max-width: 560px; margin: 48px auto; padding: 0 24px; user-select: text; }
+.panel h2 { font-size: 16px; margin: 0 0 12px; }
+.code-row { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.code-row code {
+  font: 600 22px/1.2 ui-monospace, Consolas, "SF Mono", monospace;
+  letter-spacing: 2px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 4px;
+}
+
+/* 설정 */
+main.settings { padding: 4px 20px 24px; }
+main.settings h3 { font-size: 13px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 8px; }
+.grid { display: grid; grid-template-columns: 180px 1fr; gap: 8px 12px; align-items: center; }
+input[type="text"], input[type="number"], input[type="time"] {
+  font: inherit; padding: 3px 6px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 3px;
+}
+input[type="number"] { width: 72px; }
+#repo-input { flex: 1; max-width: 460px; }
+#repo-list { list-style: none; margin: 0 0 8px; padding: 0; max-width: 540px; }
+#repo-list li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+#repo-list li span { flex: 1; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+#repo-list button { font-size: 11px; padding: 1px 6px; }
+#days label { margin-right: 10px; white-space: nowrap; }
+#config-path { user-select: text; word-break: break-all; }
