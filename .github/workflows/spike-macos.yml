@@ -1,0 +1,28 @@
+# Builds the notification-click spike for macOS so it can be tried on a real Mac.
+# Run it manually from the Actions tab; the .dmg is attached to the run as an artifact.
+name: spike-macos
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: spike/tauri-notify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm install --no-fund --no-audit
+      - run: npx tauri build --target universal-apple-darwin --bundles dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr-nudge-spike-macos
+          path: spike/tauri-notify/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
