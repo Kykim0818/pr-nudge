@@ -258,6 +258,7 @@ fn get_snapshot(engine: tauri::State<'_, Engine>) -> Value {
         "rateRemaining": snapshot.rate_remaining,
         "errors": snapshot.errors,
         "needsLogin": snapshot.needs_login,
+        "needsOrgApproval": snapshot.needs_org_approval,
         "appLoginAvailable": !auth::CLIENT_ID.is_empty(),
         "load": reviewer_load(&snapshot.prs),
         "prs": rows,
@@ -346,6 +347,12 @@ fn save_settings(app: AppHandle, engine: tauri::State<'_, Engine>, config: confi
     Ok(())
 }
 
+/// GitHub에서 이 앱에 준 권한과 조직별 승인 상태를 보여주는 페이지를 연다.
+#[tauri::command]
+fn open_app_permissions(app: AppHandle) {
+    open_url(&app, &format!("https://github.com/settings/connections/applications/{}", auth::CLIENT_ID));
+}
+
 #[tauri::command]
 fn open_config_file(app: AppHandle) {
     let _ = app.opener().open_path(config::config_path().to_string_lossy(), None::<&str>);
@@ -404,6 +411,7 @@ fn main() {
             logout,
             get_settings,
             save_settings,
+            open_app_permissions,
             open_config_file
         ])
         .setup(move |app| {

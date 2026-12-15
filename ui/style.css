@@ -35,8 +35,11 @@ header { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid
 #summary { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header label { white-space: nowrap; }
 button { font: inherit; padding: 3px 12px; }
-footer { border-top: 1px solid var(--line); min-height: 34px; white-space: pre-wrap; }
-footer.error { color: var(--problem); }
+footer { border-top: 1px solid var(--line); min-height: 34px; }
+#footer-text { white-space: pre-wrap; }
+#footer-text.error { color: var(--problem); }
+#org-help { margin-top: 6px; white-space: normal; }
+#org-help button { margin-left: 6px; }
 main { flex: 1; overflow: auto; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th {

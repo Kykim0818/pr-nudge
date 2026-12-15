@@ -3,7 +3,7 @@
 
 use crate::auth::NEED_LOGIN;
 use crate::config::{self, Config};
-use crate::github::GitHub;
+use crate::github::{GitHub, NO_ACCESS_APP};
 use crate::model::{self, clip, PullRequest, Turn};
 use chrono::{DateTime, Duration, Local, Utc};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,8 @@ pub struct Snapshot {
     pub needs_login: bool,
     /// 토큰 출처: "gh"(gh CLI) 또는 "app"(앱 로그인)
     pub auth: Option<&'static str>,
+    /// 앱 로그인으로는 보이지 않는 저장소가 있다. 조직의 앱 승인이 필요할 수 있다.
+    pub needs_org_approval: bool,
 }
 
 impl Snapshot {
@@ -291,6 +293,7 @@ impl Worker {
             repo_count: self.cfg.repos.len(),
             needs_login,
             auth: self.gh.as_ref().and_then(|g| g.source).map(|s| s.label()),
+            needs_org_approval: false,
         });
     }
 
@@ -324,6 +327,7 @@ impl Worker {
                     }
                 }
                 Err(message) => {
+                    snap.needs_org_approval |= message == NO_ACCESS_APP;
                     snap.errors.push(format!("{}: {message}", repo.full()));
                     // 실패한 저장소는 직전 결과를 유지한다
                     snap.prs.extend(prev.prs.iter().filter(|p| p.repo.eq_ignore_ascii_case(&repo.full())).cloned());

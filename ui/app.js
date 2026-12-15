@@ -81,8 +81,9 @@ function render(snap) {
   $('table').hidden = snap.needsLogin;
   $('empty').hidden = snap.needsLogin || prs.length > 0;
 
-  const footer = $('footer');
+  const footer = $('footer-text');
   const errors = snap.needsLogin ? [] : snap.errors;
+  $('org-help').hidden = snap.needsLogin || !snap.needsOrgApproval;
   if (errors.length > 0) {
     footer.className = 'error';
     footer.textContent = errors.join('\n');
@@ -254,6 +255,7 @@ async function openSettings() {
     ? '로그인되지 않음'
     : `${data.login ?? '확인 중'} · ${data.auth === 'app' ? '앱에서 로그인' : 'GitHub CLI(gh) 로그인 사용'}`;
   $('logout').hidden = data.auth !== 'app';
+  $('app-permissions').hidden = data.auth !== 'app';
 
   $('remind').value = c.remindMinutes;
   $('re-remind').value = c.reRequestRemindMinutes;
@@ -321,6 +323,8 @@ $('settings-save').addEventListener('click', saveSettings);
 $('repo-add').addEventListener('click', addRepo);
 $('repo-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') addRepo(); });
 $('open-config').addEventListener('click', () => invoke('open_config_file'));
+$('org-open').addEventListener('click', () => invoke('open_app_permissions'));
+$('app-permissions').addEventListener('click', () => invoke('open_app_permissions'));
 $('logout').addEventListener('click', async () => {
   await invoke('logout');
   showView('list');

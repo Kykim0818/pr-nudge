@@ -11,6 +11,11 @@ use std::time::Duration;
 
 const API: &str = "https://api.github.com";
 
+/// GitHub는 권한이 없는 비공개 저장소를 "없는 저장소"로 응답한다.
+pub const NO_ACCESS: &str = "저장소를 찾을 수 없거나 접근 권한이 없습니다.";
+/// 앱 로그인에서 같은 응답이 오면 조직이 OAuth 앱을 제한하고 있을 가능성이 크다.
+pub const NO_ACCESS_APP: &str = "저장소가 보이지 않습니다. 주소가 맞다면, 조직이 pr-nudge 앱을 아직 승인하지 않은 것입니다.";
+
 const REPO_QUERY: &str = r#"
 query($owner:String!, $name:String!) {
   repository(owner:$owner, name:$name) {
@@ -169,6 +174,10 @@ impl GitHub {
             return Err(format!("GitHub 응답 {}: {}", resp.status, clip(&resp.body, 200)));
         }
         let mut root: Value = serde_json::from_str(&resp.body).map_err(|e| format!("응답 해석 실패: {e}"))?;
+        if root["errors"][0]["type"] == "NOT_FOUND" {
+            let app_login = self.source == Some(Source::App);
+            return Err(if app_login { NO_ACCESS_APP } else { NO_ACCESS }.to_string());
+        }
         if let Some(message) = root["errors"][0]["message"].as_str() {
             return Err(message.to_string());
         }
@@ -222,7 +231,7 @@ impl GitHub {
         let data = self.graphql(REPO_QUERY, json!({ "owner": repo.owner, "name": repo.name }))?;
         let prs = &data["repository"]["pullRequests"];
         if prs.is_null() {
-            return Err("저장소를 찾을 수 없거나 접근 권한이 없습니다.".to_string());
+            return Err(NO_ACCESS.to_string());
         }
         let truncated = prs["pageInfo"]["hasNextPage"].as_bool().unwrap_or(false);
 
