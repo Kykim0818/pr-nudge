@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 /// GitHub OAuth 앱의 Client ID. 기기 코드 방식에서는 비밀이 아니라서 소스에 둔다.
 /// 비어 있으면 앱 로그인을 쓸 수 없고 gh CLI 로그인만 동작한다.
-pub const CLIENT_ID: &str = "";
+pub const CLIENT_ID: &str = "Ov23li15RbmOpd1nRCz9";
 
 /// 비공개 저장소의 PR(repo)과 소속 팀(read:org)을 읽는 데 필요한 범위.
 const SCOPE: &str = "repo read:org";
@@ -44,6 +44,10 @@ fn gh_candidates() -> Vec<&'static str> {
 }
 
 fn gh_token() -> Option<String> {
+    // PR_NUDGE_NO_GH가 있으면 gh CLI 로그인을 쓰지 않는다. 앱 로그인을 시험하거나 그쪽만 쓰고 싶을 때.
+    if std::env::var_os("PR_NUDGE_NO_GH").is_some() {
+        return None;
+    }
     for gh in gh_candidates() {
         let mut cmd = Command::new(gh);
         cmd.args(["auth", "token", "--hostname", "github.com"]);

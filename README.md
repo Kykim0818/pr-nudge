@@ -14,7 +14,7 @@
 - **GitHub CLI를 이미 쓰는 경우**: 아무것도 하지 않아도 됩니다. `gh auth login`으로 로그인돼 있으면 앱이 그 로그인을 그대로 씁니다. 토큰은 메모리에만 둡니다.
 - **그렇지 않은 경우**: 처음 실행하면 로그인이 필요하다는 알림이 뜹니다. 대시보드의 **GitHub로 로그인**을 누르면 브라우저가 열리고, 화면에 나온 코드를 입력해 승인하면 끝납니다. 토큰은 OS의 자격 증명 저장소(Windows 자격 증명 관리자, macOS 키체인)에 저장됩니다. 설정 화면에서 로그아웃할 수 있습니다.
 
-앱 로그인은 `src-tauri/src/auth.rs`의 `CLIENT_ID`에 GitHub OAuth 앱의 Client ID가 들어 있어야 동작합니다. 비어 있는 빌드에서는 GitHub CLI 로그인만 쓸 수 있습니다. 조직이 OAuth 앱 접근을 제한하고 있으면, 그 조직의 저장소를 보려면 조직 관리자가 앱을 승인해야 합니다.
+앱 로그인은 `src-tauri/src/auth.rs`의 `CLIENT_ID`에 적힌 GitHub OAuth 앱으로 승인을 받습니다. 조직이 OAuth 앱 접근을 제한하고 있으면, 그 조직의 저장소를 보려면 조직 관리자가 앱을 승인해야 합니다.
 
 ## 설치
 
@@ -71,7 +71,7 @@ Actions 탭의 `build` 워크플로를 수동 실행하면 Windows 설치 파일
 | `draftStaleDays` | 10 | Draft를 방치로 표시하는 일수 |
 | `notifyBots` | false | 봇이 만든 PR의 리뷰 요청도 알릴지 |
 
-`PR_NUDGE_DIR` 환경 변수를 주면 그 폴더의 설정과 상태 파일을 씁니다.
+`PR_NUDGE_DIR` 환경 변수를 주면 그 폴더의 설정과 상태 파일을 씁니다. `PR_NUDGE_NO_GH`를 주면 GitHub CLI 로그인을 무시하고 앱 로그인만 씁니다.
 
 ## 동작 방식
 
