@@ -28,8 +28,11 @@
       <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>
   </div>
-  <!-- 펼치기 손잡이: 띠 전체가 눌린다. 위로 펼쳐지는 자리에서는 막대 위쪽에 붙는다. -->
-  <button id="toggle" type="button" class="handle" title="펼치기"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+  <!-- 상태 줄: 왼쪽은 알림 잠시 끄기, 나머지는 펼치기 손잡이. 위로 펼쳐지는 자리에서는 막대 위쪽에 붙는다. -->
+  <div id="strip">
+    <button id="mute" type="button"></button>
+    <button id="toggle" type="button" class="handle" title="펼치기"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><span id="checked"></span></button>
+  </div>
   <div id="detail" data-tauri-drag-region hidden></div>
 </div>
 

@@ -13,7 +13,6 @@ pub const TEMPLATE: &str = r#"{
   "pollSeconds": 60,
   "refreshMinutes": 5,
   "remindMinutes": 120,
-  "reRequestRemindMinutes": 60,
   "workDays": [1, 2, 3, 4, 5],
   "workStart": "09:00",
   "workEnd": "18:00",
@@ -95,7 +94,6 @@ pub struct Raw {
     pub poll_seconds: u64,
     pub refresh_minutes: i64,
     pub remind_minutes: i64,
-    pub re_request_remind_minutes: i64,
     pub work_days: Vec<u32>,
     pub work_start: String,
     pub work_end: String,
@@ -111,7 +109,6 @@ impl Default for Raw {
             poll_seconds: 60,
             refresh_minutes: 5,
             remind_minutes: 120,
-            re_request_remind_minutes: 60,
             work_days: vec![1, 2, 3, 4, 5],
             work_start: "09:00".into(),
             work_end: "18:00".into(),
@@ -149,7 +146,6 @@ pub fn save_raw(mut raw: Raw) -> Result<(), String> {
     raw.poll_seconds = raw.poll_seconds.max(60);
     raw.refresh_minutes = raw.refresh_minutes.max(1);
     raw.remind_minutes = raw.remind_minutes.max(5);
-    raw.re_request_remind_minutes = raw.re_request_remind_minutes.max(5);
     raw.stale_days = raw.stale_days.max(1);
     raw.draft_stale_days = raw.draft_stale_days.max(1);
 
@@ -165,7 +161,6 @@ pub struct Config {
     pub poll_seconds: u64,
     pub refresh_minutes: i64,
     pub remind_minutes: i64,
-    pub re_request_remind_minutes: i64,
     /// 0=일요일 … 6=토요일
     pub work_days: Vec<u32>,
     pub work_start: NaiveTime,
@@ -205,7 +200,6 @@ impl Config {
             poll_seconds: raw.poll_seconds.max(60),
             refresh_minutes: raw.refresh_minutes.max(1),
             remind_minutes: raw.remind_minutes.max(5),
-            re_request_remind_minutes: raw.re_request_remind_minutes.max(5),
             work_days: raw.work_days.iter().map(|d| d % 7).collect(),
             work_start: time(&raw.work_start, (9, 0)),
             work_end: time(&raw.work_end, (18, 0)),

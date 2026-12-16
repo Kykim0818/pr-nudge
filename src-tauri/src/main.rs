@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
@@ -28,7 +28,7 @@ const WINDOW: &str = "main";
 const MINI: &str = "mini";
 const SETTINGS: &str = "settings";
 const MINI_WIDTH: f64 = 380.0;
-const MINI_HEIGHT: f64 = 74.0;
+const MINI_HEIGHT: f64 = 82.0;
 const MINI_MAX_HEIGHT: f64 = 460.0;
 
 const ICON_OK: &[u8] = include_bytes!("../icons/tray/ok.png");
@@ -398,6 +398,16 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     let switch = if state.dashboard { "막대 모드로 전환" } else { "대시보드 모드로 전환" };
     menu.append(&MenuItem::with_id(app, "mode", switch, true, None::<&str>)?)?;
     menu.append(&CheckMenuItem::with_id(app, "on-top", "막대를 항상 위에", true, state.on_top, None::<&str>)?)?;
+    match mute_label(&app.state::<Engine>()) {
+        Some(label) => menu.append(&MenuItem::with_id(app, "unmute", format!("알림 다시 켜기 ({label})"), true, None::<&str>)?)?,
+        None => {
+            let mute = Submenu::with_id(app, "mute", "알림 잠시 끄기", true)?;
+            mute.append(&MenuItem::with_id(app, "mute:60", "1시간", true, None::<&str>)?)?;
+            mute.append(&MenuItem::with_id(app, "mute:120", "2시간", true, None::<&str>)?)?;
+            mute.append(&MenuItem::with_id(app, "mute:today", "오늘", true, None::<&str>)?)?;
+            menu.append(&mute)?;
+        }
+    }
     menu.append(&MenuItem::with_id(app, "refresh", "지금 새로고침", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "settings", "설정", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -431,7 +441,12 @@ fn on_menu(app: &AppHandle, id: &str) {
         open_url(app, url);
         return;
     }
+    if let Some(length) = id.strip_prefix("mute:") {
+        set_mute(app, Some(length.parse().ok()));
+        return;
+    }
     match id {
+        "unmute" => set_mute(app, None),
         "open" => open_app(app),
         "mode" => set_mode(app, !app.state::<Mini>().get().dashboard),
         "on-top" => set_on_top(app, !app.state::<Mini>().get().on_top),
@@ -444,6 +459,23 @@ fn on_menu(app: &AppHandle, id: &str) {
         }
         _ => {}
     }
+}
+
+/// 알림이 꺼져 있을 때 화면에 보여줄 말. "오늘"로 끈 것은 자정에 풀린다.
+fn mute_label(engine: &Engine) -> Option<String> {
+    let until = engine.muted_until()?.with_timezone(&chrono::Local);
+    Some(if until.format("%H:%M").to_string() == "00:00" { "오늘 알림 끔".to_string() } else { until.format("%H:%M까지 끔").to_string() })
+}
+
+/// Some(Some(분)) 동안, Some(None)이면 오늘 하루 알림을 끈다. None이면 다시 켠다.
+fn set_mute(app: &AppHandle, length: Option<Option<i64>>) {
+    let engine = app.state::<Engine>();
+    match length {
+        Some(minutes) => engine.mute(minutes),
+        None => engine.unmute(),
+    }
+    update_tray(app);
+    let _ = app.emit("snapshot-updated", ());
 }
 
 struct AppSink {
@@ -572,6 +604,7 @@ fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, 
         "oldestTodo": prs.iter().filter(|p| p.todo).map(|p| todo_since(p)).min().map(|since| model::age(now - since)),
         "myActionCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::AuthorAction).count(),
         "myReadyCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::ReadyToMerge).count(),
+        "muteLabel": mute_label(&engine),
         "onTop": mini.get().on_top,
         "attention": attention.on.load(Ordering::SeqCst),
         "auth": snapshot.auth,
@@ -594,6 +627,17 @@ fn refresh(engine: tauri::State<'_, Engine>) {
 #[tauri::command]
 fn snooze(engine: tauri::State<'_, Engine>, key: String) {
     engine.snooze(&key);
+}
+
+/// minutes가 없으면 오늘 하루.
+#[tauri::command]
+fn mute(app: AppHandle, minutes: Option<i64>) {
+    set_mute(&app, Some(minutes));
+}
+
+#[tauri::command]
+fn unmute(app: AppHandle) {
+    set_mute(&app, None);
 }
 
 #[tauri::command]
@@ -899,6 +943,8 @@ fn main() {
             get_snapshot,
             refresh,
             snooze,
+            mute,
+            unmute,
             open_pr,
             login_status,
             install_gh,

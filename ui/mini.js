@@ -1,7 +1,7 @@
 // 막대 모드. 접혀 있을 때는 내 상태를 한 줄로, 펼치면 내가 볼 PR을 보여준다.
 // invoke, listen, $, el, prRow는 common.js에 있다.
 
-const BAR_HEIGHT = 74; // 막대 56 + 손잡이 18
+const BAR_HEIGHT = 82; // 막대 56 + 상태 줄 26
 let expanded = false;
 let snap = null;
 // 글자 ✓는 가늘고 뾰족해서, 다른 아이콘과 같은 둥글고 굵은 선으로 그린다
@@ -28,6 +28,13 @@ function renderBar() {
   const ring = $('ring');
   $('on-top').checked = snap.onTop;
   setAttention(snap.attention);
+  // 상태 줄: 알림을 껐는지와, PR 목록을 마지막으로 전체 조회한 시각
+  const muted = !!snap.muteLabel;
+  $('mute').className = muted ? 'on' : '';
+  $('mute').innerHTML = muted ? BELL_OFF : BELL;
+  if (muted) $('mute').append(el('span', '', snap.muteLabel));
+  $('mute').title = muted ? '알림 다시 켜기' : '1시간 동안 알림 끄기';
+  $('checked').textContent = snap.updated ? `${snap.updated} 확인` : '';
   if (needsSetup()) {
     ring.className = 'off';
     ring.textContent = '!';
@@ -55,7 +62,7 @@ function renderBar() {
 
   // 둘째 줄: 무엇 때문인지. PR 하나는 이유 하나로만 센다.
   if (todo.length === 0) {
-    $('sub').textContent = snap.waitingCount > 0 ? '내 PR이 리뷰를 기다리는 중' : `걸린 PR 없음 · ${snap.updated} 확인`;
+    $('sub').textContent = snap.waitingCount > 0 ? '내 PR이 리뷰를 기다리는 중' : '걸린 PR 없음';
     $('sub').title = '';
     return;
   }
@@ -91,6 +98,22 @@ function renderDetail() {
     for (const pr of prs) detail.append(prRow(pr, { compact: true, onChange: load }));
   }
   if (total === 0) detail.append(el('div', 'none', snap.needsLogin ? '로그인이 필요합니다.' : '확인할 PR도, 기다리는 PR도 없습니다.'));
+
+  // 알림 잠시 끄기. 접힌 막대의 종은 1시간만, 여기서는 길이를 고른다.
+  const muteRow = el('div', 'mute-row' + (snap.muteLabel ? ' on' : ''));
+  muteRow.append(el('span', '', snap.muteLabel || '알림 잠시 끄기'));
+  const choices = snap.muteLabel ? [['다시 켜기', () => invoke('unmute')]] : [
+    ['1시간', () => invoke('mute', { minutes: 60 })],
+    ['2시간', () => invoke('mute', { minutes: 120 })],
+    ['오늘', () => invoke('mute', {})],
+  ];
+  for (const [label, run] of choices) {
+    const button = el('button', '', label);
+    button.type = 'button';
+    button.addEventListener('click', async () => { await run(); load(); });
+    muteRow.append(button);
+  }
+  detail.append(muteRow);
 
   const more = el('div', 'more');
   const dashboard = el('button', '', '대시보드 모드로 전환');
@@ -143,6 +166,11 @@ async function toggle() {
 }
 
 $('ring').addEventListener('click', toggle);
+$('mute').addEventListener('click', async () => {
+  if (!snap) return;
+  await (snap.muteLabel ? invoke('unmute') : invoke('mute', { minutes: 60 }));
+  load();
+});
 $('toggle').addEventListener('click', toggle);
 $('hide').addEventListener('click', () => invoke('hide_bar'));
 $('to-dashboard').addEventListener('click', () => invoke('switch_mode', { mode: 'dashboard' }));

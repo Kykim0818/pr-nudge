@@ -257,7 +257,6 @@ async function save(changes) {
 function fillSettings() {
   const c = config;
   $('remind').value = c.remindMinutes;
-  $('re-remind').value = c.reRequestRemindMinutes;
   $('work-start').value = c.workStart;
   $('work-end').value = c.workEnd;
   $('notify-bots').checked = c.notifyBots;
@@ -491,7 +490,6 @@ const number = (id, key) => {
   return { [key]: Number.isFinite(n) ? n : config[key] };
 };
 onChange('remind', () => number('remind', 'remindMinutes'));
-onChange('re-remind', () => number('re-remind', 'reRequestRemindMinutes'));
 onChange('stale', () => number('stale', 'staleDays'));
 onChange('draft-stale', () => number('draft-stale', 'draftStaleDays'));
 onChange('refresh-min', () => number('refresh-min', 'refreshMinutes'));

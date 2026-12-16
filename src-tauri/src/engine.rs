@@ -73,6 +73,8 @@ struct PrState {
 struct Persisted {
     repos: HashSet<String>,
     prs: HashMap<String, PrState>,
+    /// 이 시각까지 모든 알림을 끈다. 화면의 숫자는 계속 갱신된다.
+    mute_until: Option<DateTime<Utc>>,
 }
 
 #[derive(Default)]
@@ -145,14 +147,34 @@ impl Engine {
 
     /// 이 PR의 알림을 내일 0시까지 끈다.
     pub fn snooze(&self, key: &str) {
-        let tomorrow = (Local::now() + Duration::days(1))
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .and_then(|t| t.and_local_timezone(Local).earliest())
-            .map(|t| t.with_timezone(&Utc));
         let mut states = lock(&self.inner.states);
-        states.saved.prs.entry(key.to_string()).or_default().snooze_until = tomorrow;
+        states.saved.prs.entry(key.to_string()).or_default().snooze_until = tomorrow_midnight();
         save_state(&states.saved);
+    }
+
+    /// 모든 알림을 잠시 끈다. minutes가 없으면 내일 0시까지. 그동안 생긴 소식은 풀릴 때 한 번에 나간다.
+    pub fn mute(&self, minutes: Option<i64>) {
+        let until = match minutes {
+            Some(m) => Some(Utc::now() + Duration::minutes(m.clamp(1, 24 * 60))),
+            None => tomorrow_midnight(),
+        };
+        let mut states = lock(&self.inner.states);
+        states.saved.mute_until = until;
+        save_state(&states.saved);
+    }
+
+    pub fn unmute(&self) {
+        let mut states = lock(&self.inner.states);
+        states.saved.mute_until = None;
+        save_state(&states.saved);
+        drop(states);
+        // 밀린 소식을 다음 주기까지 기다리지 않고 바로 내보낸다
+        self.inner.wake.notify_all();
+    }
+
+    /// 알림이 꺼져 있으면 풀리는 시각.
+    pub fn muted_until(&self) -> Option<DateTime<Utc>> {
+        lock(&self.inner.states).saved.mute_until.filter(|until| *until > Utc::now())
     }
 
     pub fn is_snoozed(&self, key: &str) -> bool {
@@ -172,6 +194,14 @@ impl Engine {
         worker.refresh(false);
         Ok(self.snapshot())
     }
+}
+
+fn tomorrow_midnight() -> Option<DateTime<Utc>> {
+    (Local::now() + Duration::days(1))
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .and_then(|t| t.and_local_timezone(Local).earliest())
+        .map(|t| t.with_timezone(&Utc))
 }
 
 fn load_state() -> Persisted {
@@ -444,6 +474,10 @@ impl Worker {
         let snapshot = lock(&self.inner.snapshot).clone();
         let mut guard = lock(&self.inner.states);
         let states = &mut *guard;
+        // 사용자가 알림을 잠시 껐으면 근무 시간 밖과 똑같이 쌓아 두기만 한다
+        if states.saved.mute_until.is_some_and(|until| until > now) {
+            return;
+        }
 
         let held = std::mem::take(&mut states.held);
         if held.len() > 3 {
@@ -471,8 +505,8 @@ impl Worker {
             match st.last_notified {
                 None => fresh.push(pr),
                 Some(last) => {
-                    let minutes = if pr.re_requested { self.cfg.re_request_remind_minutes } else { self.cfg.remind_minutes };
-                    if (now - last).num_minutes() >= minutes {
+                    // 재요청도 새 요청과 같은 주기로 다시 알린다. 어느 쪽이 급한지는 앱이 알 수 없다.
+                    if (now - last).num_minutes() >= self.cfg.remind_minutes {
                         timer_due = true;
                     }
                 }
