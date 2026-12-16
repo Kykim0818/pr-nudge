@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f5f6f8;
   --surface: #ffffff;
   --raised: #f0f1f4;
@@ -18,8 +18,10 @@
   --blue-bg: #e4e8fd;   --blue: #3538cd;
   --gray-bg: #eceef1;   --gray: #4b5563;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* 어느 쪽을 쓸지는 common.js가 설정(시스템/밝게/어둡게)을 보고 data-theme으로 정한다 */
+@media all {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
     --bg: #101216;
     --surface: #181b21;
     --raised: #20242c;
@@ -194,11 +196,11 @@ main.settings h3 { font-size: 13px; margin: 0 0 12px; }
 .row { display: flex; align-items: center; gap: 8px; }
 .grid { display: grid; grid-template-columns: 170px 1fr; gap: 10px 12px; align-items: center; }
 .grid > label:nth-child(odd) { color: var(--muted); }
-input[type="text"], input[type="number"], input[type="time"] {
+input[type="text"], input[type="number"], input[type="time"], select {
   font: inherit; height: 30px; padding: 0 8px; color: var(--text); background: var(--surface);
   border: 1px solid var(--line); border-radius: 8px; outline: none;
 }
-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--blue-bg); }
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--blue-bg); }
 input[type="number"] { width: 72px; }
 input[type="checkbox"] { accent-color: var(--accent); vertical-align: -2px; }
 #saved { font-size: 12px; color: var(--green); opacity: 0; transition: opacity .2s; margin-right: 6px; }

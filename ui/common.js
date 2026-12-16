@@ -4,6 +4,19 @@ const { listen } = window.__TAURI__.event;
 
 const $ = (id) => document.getElementById(id);
 
+// 테마: 설정이 'system'이면 OS를 따르고, 'light'/'dark'면 그쪽으로 고정한다.
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+let themeChoice = 'system';
+function applyTheme(choice) {
+  if (choice) themeChoice = choice;
+  const dark = themeChoice === 'dark' || (themeChoice !== 'light' && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+applyTheme();
+systemDark.addEventListener('change', () => applyTheme());
+invoke('get_theme').then(applyTheme).catch(() => {});
+listen('theme-changed', (e) => applyTheme(e.payload));
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;

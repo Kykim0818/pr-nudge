@@ -168,6 +168,7 @@ npx tauri build
 | `draftStaleDays` | 10 | Draft를 방치로 표시하는 일수 |
 | `notifyBots` | false | 봇이 만든 PR의 리뷰 요청도 세고 알릴지 |
 | `showBarOnNews` | true | 알림이 올 때 숨겨 둔 막대를 다시 띄울지 |
+| `theme` | "system" | 화면 색. `system`(OS를 따름), `light`, `dark` |
 
 | 환경 변수 | 동작 |
 |---|---|

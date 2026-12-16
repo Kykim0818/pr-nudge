@@ -270,6 +270,44 @@ fn show_without_focus(window: &tauri::WebviewWindow) {
     let _ = window.show();
 }
 
+fn theme_choice() -> String {
+    config::load_raw().map(|c| c.theme).unwrap_or_else(|_| "system".into())
+}
+
+/// 설정이 밝게/어둡게로 고정돼 있으면 그 테마, 시스템을 따르면 None.
+fn forced_theme(choice: &str) -> Option<tauri::Theme> {
+    match choice {
+        "dark" => Some(tauri::Theme::Dark),
+        "light" => Some(tauri::Theme::Light),
+        _ => None,
+    }
+}
+
+/// 창 크기가 바뀌는 순간 새로 드러나는 자리가 흰색으로 번쩍이지 않게, 화면 바탕과 같은 색을 깔아 둔다.
+fn paint_mini_background(window: &tauri::WebviewWindow, choice: &str) {
+    let dark = match forced_theme(choice) {
+        Some(theme) => theme == tauri::Theme::Dark,
+        None => window.theme().is_ok_and(|t| t == tauri::Theme::Dark),
+    };
+    let surface = if dark { tauri::window::Color(0x18, 0x1b, 0x21, 255) } else { tauri::window::Color(255, 255, 255, 255) };
+    let _ = window.set_background_color(Some(surface));
+}
+
+/// 설정의 테마를 모든 창에 적용한다: 창 테두리는 여기서, 화면 색은 각 창이 theme-changed를 받아 바꾼다.
+fn apply_theme(app: &AppHandle) {
+    let choice = theme_choice();
+    app.set_theme(forced_theme(&choice));
+    if let Some(window) = app.get_webview_window(MINI) {
+        paint_mini_background(&window, &choice);
+    }
+    let _ = app.emit("theme-changed", choice);
+}
+
+#[tauri::command]
+fn get_theme() -> String {
+    theme_choice()
+}
+
 fn open_mini(app: &AppHandle, quiet: bool) {
     let exists = move |app: &AppHandle| if quiet { app.get_webview_window(MINI).is_some() } else { focus(app, MINI) };
     if exists(app) {
@@ -298,10 +336,7 @@ fn open_mini(app: &AppHandle, quiet: bool) {
         else {
             return;
         };
-        // 창 크기가 바뀌는 순간 새로 드러나는 자리가 흰색으로 번쩍이지 않게, 화면 바탕과 같은 색을 깔아 둔다
-        let dark = window.theme().is_ok_and(|t| t == tauri::Theme::Dark);
-        let surface = if dark { tauri::window::Color(0x18, 0x1b, 0x21, 255) } else { tauri::window::Color(255, 255, 255, 255) };
-        let _ = window.set_background_color(Some(surface));
+        paint_mini_background(&window, &theme_choice());
         if let Some(position) = mini_position(&app, saved) {
             let _ = window.set_position(position);
         }
@@ -909,6 +944,7 @@ fn save_settings(app: AppHandle, engine: tauri::State<'_, Engine>, config: confi
         let result = if autostart { auto.enable() } else { auto.disable() };
         result.map_err(|e| format!("자동 실행 설정을 바꾸지 못했습니다: {e}"))?;
     }
+    apply_theme(&app);
     engine.refresh_now();
     Ok(())
 }
@@ -997,6 +1033,7 @@ fn main() {
             finish_setup,
             mini_resize,
             get_settings,
+            get_theme,
             save_settings,
             open_app_permissions,
             open_config_file
@@ -1051,6 +1088,8 @@ fn main() {
             if auto.is_enabled().unwrap_or(false) {
                 let _ = auto.enable();
             }
+
+            apply_theme(&handle);
 
             if settings_at_start {
                 show_settings(&handle);

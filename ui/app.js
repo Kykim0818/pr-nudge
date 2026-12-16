@@ -258,6 +258,8 @@ function fillSettings() {
   $('work-end').value = c.workEnd;
   $('notify-bots').checked = c.notifyBots;
   $('show-bar').checked = c.showBarOnNews !== false;
+  $('theme').value = c.theme || 'system';
+  applyTheme($('theme').value);
   $('stale').value = c.staleDays;
   $('draft-stale').value = c.draftStaleDays;
   $('refresh-min').value = c.refreshMinutes;
@@ -491,6 +493,7 @@ onChange('work-end', () => ({ workEnd: $('work-end').value }));
 onChange('notify-bots', () => ({ notifyBots: $('notify-bots').checked }));
 onChange('show-bar', () => ({ showBarOnNews: $('show-bar').checked }));
 onChange('days', () => ({ workDays: [...$('days').querySelectorAll('input:checked')].map((b) => Number(b.value)) }));
+onChange('theme', () => { applyTheme($('theme').value); return { theme: $('theme').value }; });
 onChange('autostart', () => ({}));
 $('on-top-setting').addEventListener('change', () => invoke('set_always_on_top', { onTop: $('on-top-setting').checked }));
 
