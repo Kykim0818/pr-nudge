@@ -244,6 +244,21 @@ body.mini { background: var(--surface); overflow: hidden; }
 #bar button.icon { width: 26px; height: 26px; }
 #toggle svg { transition: transform .15s; }
 #toggle.flip svg { transform: rotate(180deg); }
+/* 새 소식: 확인할 때까지 호박색으로 천천히 숨 쉬듯 깜빡인다. 경고의 빨강은 쓰지 않는다. */
+@keyframes attn-ring {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .6); }
+  70%, 100% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+}
+@keyframes attn-bar {
+  0%, 100% { background-color: var(--surface); }
+  50% { background-color: rgba(245, 158, 11, .2); }
+}
+#wrap.attn #ring { outline: 2px solid #f59e0b; outline-offset: 1px; animation: attn-ring 1.6s ease-out infinite; }
+#wrap.attn #bar { animation: attn-bar 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  #wrap.attn #ring { animation: none; }
+  #wrap.attn #bar { animation: none; background-color: rgba(245, 158, 11, .2); }
+}
 /* 항상 위 스위치: 핀 그림과 켜짐/꺼짐이 보이는 손잡이 */
 .switch { display: inline-flex; align-items: center; gap: 4px; flex: none; cursor: pointer; color: var(--muted); }
 .switch svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

@@ -512,6 +512,11 @@ $('app-permissions').addEventListener('click', () => invoke('open_app_permission
 listen('snapshot-updated', load);
 listen('on-top-changed', (e) => { $('on-top-setting').checked = e.payload; });
 
+// 대시보드를 들여다보면 새 소식을 본 것이다. 막대와 트레이 아이콘, 작업표시줄의 깜빡임을 멈춘다.
+const acknowledge = () => { if (view === 'list') invoke('acknowledge'); };
+window.addEventListener('focus', acknowledge);
+document.documentElement.addEventListener('mouseenter', acknowledge);
+
 showView(view);
 if (view === 'setup') {
   // 로그인 안내와 저장소 고르기는 설정 흐름 안에 놓는다

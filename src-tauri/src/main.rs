@@ -11,7 +11,7 @@ use engine::{Engine, Notice, Sink, Snapshot};
 use model::{clip, PullRequest, Turn};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -130,6 +130,78 @@ fn mini_position(app: &AppHandle, saved: MiniState) -> Option<PhysicalPosition<i
         p.x + s.width as i32 - ((MINI_WIDTH + 24.0) * scale) as i32,
         p.y + s.height as i32 - ((MINI_HEIGHT + 96.0) * scale) as i32,
     ))
+}
+
+/// 새 소식이 와서 사용자의 확인을 기다리는 중인지. 확인할 때까지 막대와 트레이 아이콘이 깜빡인다.
+#[derive(Default)]
+struct Attention {
+    on: AtomicBool,
+    blinking: AtomicBool,
+}
+
+/// 트레이 아이콘이 깜빡일 때 번갈아 보이는 호박색 원. 경고의 빨강보다 부드럽지만 눈에는 띈다.
+fn alert_icon() -> Image<'static> {
+    const SIZE: u32 = 32;
+    let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let (dx, dy) = (x as f32 + 0.5 - 16.0, y as f32 + 0.5 - 16.0);
+            let alpha = (14.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0);
+            let i = ((y * SIZE + x) * 4) as usize;
+            rgba[i..i + 4].copy_from_slice(&[0xF5, 0x9E, 0x0B, (alpha * 255.0) as u8]);
+        }
+    }
+    Image::new_owned(rgba, SIZE, SIZE)
+}
+
+/// 알림을 보낼 만한 소식이 왔을 때 부른다. 막대, 트레이 아이콘, (대시보드가 열려 있으면) 작업표시줄이 깜빡이기 시작한다.
+fn start_attention(app: &AppHandle) {
+    let attention = app.state::<Attention>();
+    attention.on.store(true, Ordering::SeqCst);
+    let _ = app.emit("attention", true);
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
+    if attention.blinking.swap(true, Ordering::SeqCst) {
+        return; // 이미 깜빡이는 중
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut lit = false;
+        while app.state::<Attention>().on.load(Ordering::SeqCst) {
+            lit = !lit;
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let Some(tray) = handle.tray_by_id(TRAY_ID) else { return };
+                if !handle.state::<Attention>().on.load(Ordering::SeqCst) {
+                    return;
+                }
+                let _ = tray.set_icon(if lit { Some(alert_icon()) } else { normal_icon(&handle) });
+            });
+            std::thread::sleep(std::time::Duration::from_millis(700));
+        }
+        app.state::<Attention>().blinking.store(false, Ordering::SeqCst);
+        refresh_tray(&app);
+    });
+}
+
+/// 사용자가 확인했다. 깜빡임을 모두 멈춘다.
+fn acknowledge_attention(app: &AppHandle) {
+    if !app.state::<Attention>().on.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    let _ = app.emit("attention", false);
+    if let Some(window) = app.get_webview_window(WINDOW) {
+        let _ = window.request_user_attention(None);
+    }
+    refresh_tray(app);
+}
+
+/// 지금 상태에 맞는 평소의 트레이 아이콘.
+fn normal_icon(app: &AppHandle) -> Option<Image<'static>> {
+    let snapshot = app.state::<Engine>().snapshot();
+    let error = snapshot.needs_login || (!snapshot.errors.is_empty() && snapshot.prs.is_empty());
+    Image::from_bytes(tray_icon(snapshot.needs_me_count(), error)).ok()
 }
 
 fn refresh_tray(app: &AppHandle) {
@@ -337,10 +409,10 @@ fn update_tray(app: &AppHandle) {
     let snapshot = app.state::<Engine>().snapshot();
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
     let count = snapshot.needs_me_count();
-    let error = snapshot.needs_login || (!snapshot.errors.is_empty() && snapshot.prs.is_empty());
 
-    if let Ok(icon) = Image::from_bytes(tray_icon(count, error)) {
-        let _ = tray.set_icon(Some(icon));
+    // 깜빡이는 동안에는 깜빡임 쪽이 아이콘을 번갈아 바꾼다
+    if !app.state::<Attention>().on.load(Ordering::SeqCst) {
+        let _ = tray.set_icon(normal_icon(app));
     }
     let tip = match snapshot.updated {
         _ if snapshot.needs_login => "pr-nudge · 로그인 필요".to_string(),
@@ -354,6 +426,7 @@ fn update_tray(app: &AppHandle) {
 }
 
 fn on_menu(app: &AppHandle, id: &str) {
+    acknowledge_attention(app);
     if let Some(url) = id.strip_prefix("pr:") {
         open_url(app, url);
         return;
@@ -379,6 +452,7 @@ struct AppSink {
 
 impl Sink for AppSink {
     fn notify(&self, notice: Notice) {
+        start_attention(&self.app);
         let _ = self
             .app
             .notification()
@@ -425,7 +499,7 @@ fn reviewer_load(prs: &[PullRequest]) -> Vec<Value> {
 }
 
 #[tauri::command]
-fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>) -> Value {
+fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, attention: tauri::State<'_, Attention>) -> Value {
     let snapshot = engine.snapshot();
     let now = chrono::Utc::now();
     let me = snapshot.login.clone().unwrap_or_default();
@@ -488,6 +562,7 @@ fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>) 
         "myActionCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::AuthorAction).count(),
         "myReadyCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::ReadyToMerge).count(),
         "onTop": mini.get().on_top,
+        "attention": attention.on.load(Ordering::SeqCst),
         "auth": snapshot.auth,
         "updated": snapshot.updated.map(|t| t.format("%H:%M").to_string()),
         "rateRemaining": snapshot.rate_remaining,
@@ -650,6 +725,12 @@ fn open_setup(app: AppHandle) {
     show_window(&app, View::Setup);
 }
 
+/// 사용자가 새 소식을 봤다. 깜빡임을 멈춘다.
+#[tauri::command]
+fn acknowledge(app: AppHandle) {
+    acknowledge_attention(&app);
+}
+
 /// 막대를 트레이로 숨긴다.
 #[tauri::command]
 fn hide_bar(app: AppHandle) {
@@ -793,6 +874,7 @@ fn main() {
         .manage(LoginState::default())
         .manage(Mini::load())
         .manage(MiniDirection::default())
+        .manage(Attention::default())
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             refresh,
@@ -810,6 +892,7 @@ fn main() {
             open_settings,
             open_setup,
             hide_bar,
+            acknowledge,
             setup_state,
             finish_setup,
             mini_resize,
@@ -849,6 +932,9 @@ fn main() {
                 // Windows는 왼쪽 클릭으로 창을 여닫고, macOS는 관례대로 메뉴를 연다
                 .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button_state: MouseButtonState::Up, .. } = event {
+                        acknowledge_attention(tray.app_handle());
+                    }
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                         if !cfg!(target_os = "macos") {
                             toggle_app(tray.app_handle());

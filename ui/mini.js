@@ -9,10 +9,23 @@ let up = false; // 화면 아래쪽에 있어서 위로 펼쳐지는지
 /** 로그인이 안 됐거나 저장소가 없어서 첫 설정이 필요한 상태인지. */
 const needsSetup = () => snap.needsLogin || (snap.repoCount === 0 && (snap.updated || snap.errors.length > 0));
 
+/** 새 소식이 오면 사용자가 볼 때까지 막대가 부드럽게 깜빡인다. */
+function setAttention(on) {
+  $('wrap').classList.toggle('attn', !!on);
+}
+
+/** 막대에 마우스를 올리거나 누르면 봤다고 본다. */
+function acknowledge() {
+  if (!$('wrap').classList.contains('attn')) return;
+  setAttention(false);
+  invoke('acknowledge');
+}
+
 /** 접힌 막대: 동그라미의 숫자와 색이 지금 내 상태다. */
 function renderBar() {
   const ring = $('ring');
   $('on-top').checked = snap.onTop;
+  setAttention(snap.attention);
   if (needsSetup()) {
     ring.className = 'off';
     ring.textContent = '!';
@@ -123,6 +136,9 @@ $('headline').parentElement.addEventListener('dblclick', toggle);
 // 막대를 끌어 옮기면 펼쳐질 방향이 바뀔 수 있다
 $('bar').addEventListener('mouseenter', () => { if (!expanded) fit(); });
 
+$('wrap').addEventListener('mouseenter', acknowledge);
+$('wrap').addEventListener('pointerdown', acknowledge);
+listen('attention', (e) => setAttention(e.payload));
 listen('on-top-changed', (e) => { $('on-top').checked = e.payload; });
 
 listen('snapshot-updated', load);
