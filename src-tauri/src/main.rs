@@ -201,7 +201,7 @@ fn acknowledge_attention(app: &AppHandle) {
 fn normal_icon(app: &AppHandle) -> Option<Image<'static>> {
     let snapshot = app.state::<Engine>().snapshot();
     let error = snapshot.needs_login || (!snapshot.errors.is_empty() && snapshot.prs.is_empty());
-    Image::from_bytes(tray_icon(snapshot.needs_me_count(), error)).ok()
+    Image::from_bytes(tray_icon(snapshot.todo_count(), error)).ok()
 }
 
 fn refresh_tray(app: &AppHandle) {
@@ -383,13 +383,13 @@ fn toggle_app(app: &AppHandle) {
 
 fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
-    let waiting: Vec<&PullRequest> = snapshot.prs.iter().filter(|p| p.needs_me).take(10).collect();
-    if waiting.is_empty() {
-        menu.append(&MenuItem::with_id(app, "none", "내 리뷰를 기다리는 PR 없음", false, None::<&str>)?)?;
+    let todo: Vec<&PullRequest> = snapshot.prs.iter().filter(|p| p.todo).take(10).collect();
+    if todo.is_empty() {
+        menu.append(&MenuItem::with_id(app, "none", "확인할 PR 없음", false, None::<&str>)?)?;
     }
-    for pr in waiting {
-        let mark = if pr.re_requested { "↻ " } else { "" };
-        let label = format!("{mark}{}  {}", pr.key(), clip(&pr.title, 50)).replace('&', "&&");
+    for pr in todo {
+        let reason = if pr.re_requested { "재요청" } else { pr.todo_reason };
+        let label = format!("[{reason}] {}  {}", pr.key(), clip(&pr.title, 50)).replace('&', "&&");
         menu.append(&MenuItem::with_id(app, format!("pr:{}", pr.url), label, true, None::<&str>)?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -408,7 +408,7 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
 fn update_tray(app: &AppHandle) {
     let snapshot = app.state::<Engine>().snapshot();
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
-    let count = snapshot.needs_me_count();
+    let count = snapshot.todo_count();
 
     // 깜빡이는 동안에는 깜빡임 쪽이 아이콘을 번갈아 바꾼다
     if !app.state::<Attention>().on.load(Ordering::SeqCst) {
@@ -416,7 +416,7 @@ fn update_tray(app: &AppHandle) {
     }
     let tip = match snapshot.updated {
         _ if snapshot.needs_login => "pr-nudge · 로그인 필요".to_string(),
-        Some(_) => format!("pr-nudge · 내 리뷰 대기 {count}건 · 열린 PR {}건", snapshot.prs.len()),
+        Some(_) => format!("pr-nudge · 확인할 PR {count} · 기다리는 PR {}", snapshot.waiting_count()),
         None => "pr-nudge · 불러오는 중".to_string(),
     };
     let _ = tray.set_tooltip(Some(tip));
@@ -498,6 +498,11 @@ fn reviewer_load(prs: &[PullRequest]) -> Vec<Value> {
     sorted.into_iter().map(|(name, count)| json!({ "name": name, "count": count })).collect()
 }
 
+/// 확인할 PR이 언제부터 내 일이었는지. 리뷰 요청은 요청받은 때, 나머지는 마지막 움직임.
+fn todo_since(pr: &PullRequest) -> chrono::DateTime<chrono::Utc> {
+    if pr.needs_me { pr.my_request_since.unwrap_or(pr.updated_at) } else { pr.updated_at }
+}
+
 #[tauri::command]
 fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, attention: tauri::State<'_, Attention>) -> Value {
     let snapshot = engine.snapshot();
@@ -532,6 +537,9 @@ fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, 
                 "status": pr.status,
                 "updated": format!("{} 전", model::age(now - pr.updated_at)),
                 "needsMe": pr.needs_me,
+                "todo": pr.todo,
+                "todoReason": pr.todo_reason,
+                "waiting": pr.waiting,
                 "snoozed": pr.needs_me && engine.is_snoozed(&pr.key()),
                 "stale": pr.stale,
                 "problem": pr.has_problem(),
@@ -559,6 +567,9 @@ fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, 
         "repoCount": snapshot.repo_count,
         "prCount": snapshot.prs.len(),
         "needsMeCount": snapshot.needs_me_count(),
+        "todoCount": snapshot.todo_count(),
+        "waitingCount": snapshot.waiting_count(),
+        "oldestTodo": prs.iter().filter(|p| p.todo).map(|p| todo_since(p)).min().map(|since| model::age(now - since)),
         "myActionCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::AuthorAction).count(),
         "myReadyCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::ReadyToMerge).count(),
         "onTop": mini.get().on_top,
@@ -840,14 +851,16 @@ fn print_once() -> i32 {
     match Engine::new().run_once() {
         Ok(snapshot) => {
             println!(
-                "{} · 저장소 {}개 · 열린 PR {}건 · 내 리뷰 대기 {}건",
+                "{} · 저장소 {}개 · 열린 PR {}건 · 확인할 PR {} · 기다리는 PR {}",
                 snapshot.login.as_deref().unwrap_or("?"),
                 snapshot.repo_count,
                 snapshot.prs.len(),
-                snapshot.needs_me_count()
+                snapshot.todo_count(),
+                snapshot.waiting_count()
             );
             for pr in &snapshot.prs {
-                println!("[{:?}] {} | {} | {} | {}", pr.turn, pr.key(), pr.author, pr.status, clip(&pr.title, 60));
+                let mark = if pr.todo { pr.todo_reason } else if pr.waiting { "기다림" } else { "-" };
+                println!("[{:?}] {mark} | {} | {} | {} | {}", pr.turn, pr.key(), pr.author, pr.status, clip(&pr.title, 60));
             }
             for error in &snapshot.errors {
                 println!("오류: {error}");

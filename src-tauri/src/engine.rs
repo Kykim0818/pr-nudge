@@ -40,6 +40,16 @@ impl Snapshot {
     pub fn needs_me_count(&self) -> usize {
         self.prs.iter().filter(|p| p.needs_me).count()
     }
+
+    /// 내가 열어 봐야 하는 PR의 수. 막대의 동그라미와 트레이 아이콘이 보여주는 숫자.
+    pub fn todo_count(&self) -> usize {
+        self.prs.iter().filter(|p| p.todo).count()
+    }
+
+    /// 내 PR 중 리뷰어 차례라 기다리는 것의 수.
+    pub fn waiting_count(&self) -> usize {
+        self.prs.iter().filter(|p| p.waiting).count()
+    }
 }
 
 /// 엔진이 바깥(트레이·알림·화면)에 알리는 통로.

@@ -25,11 +25,12 @@ query($owner:String!, $name:String!) {
         number title url isDraft createdAt updatedAt mergeable reviewDecision
         author { login __typename }
         reviewRequests(first:30) { nodes { requestedReviewer { ...Reviewer } } }
-        reviews(last:60) { nodes { state submittedAt author { login } } }
+        reviews(last:60) { nodes { state submittedAt author { login __typename } } }
+        comments(last:30) { nodes { createdAt author { login __typename } } }
         timelineItems(last:40, itemTypes:[REVIEW_REQUESTED_EVENT]) {
           nodes { ... on ReviewRequestedEvent { createdAt requestedReviewer { ...Reviewer } } }
         }
-        commits(last:1) { nodes { commit { statusCheckRollup { state } } } }
+        commits(last:1) { nodes { commit { committedDate statusCheckRollup { state } } } }
       }
     }
   }
@@ -242,9 +243,24 @@ impl GitHub {
 
             // 리뷰어별로 가장 최근 요청 시각
             let mut requested_at: HashMap<String, DateTime<Utc>> = HashMap::new();
+            // "마지막으로 움직인 사람"을 가리기 위한 두 시각
+            let mut feedback_at: Option<DateTime<Utc>> = None;
+            let mut author_moved_at: Option<DateTime<Utc>> = None;
             for ev in nodes(&n["timelineItems"]) {
                 if let (Some((name, _)), Some(at)) = (reviewer(&ev["requestedReviewer"]), date(&ev["createdAt"])) {
                     requested_at.insert(name.to_ascii_lowercase(), at);
+                    author_moved_at = author_moved_at.max(Some(at));
+                }
+            }
+            if let Some(at) = nodes(&n["commits"]).last().and_then(|c| date(&c["commit"]["committedDate"])) {
+                author_moved_at = author_moved_at.max(Some(at));
+            }
+            for c in nodes(&n["comments"]) {
+                let Some(at) = date(&c["createdAt"]) else { continue };
+                if c["author"]["login"].as_str().is_some_and(|who| who.eq_ignore_ascii_case(&author)) {
+                    author_moved_at = author_moved_at.max(Some(at));
+                } else if c["author"]["__typename"] != "Bot" {
+                    feedback_at = feedback_at.max(Some(at));
                 }
             }
 
@@ -263,8 +279,16 @@ impl GitHub {
             for rv in nodes(&n["reviews"]) {
                 let (Some(who), Some(at)) = (rv["author"]["login"].as_str(), date(&rv["submittedAt"])) else { continue };
                 let state = text(&rv["state"]);
-                if state == "PENDING" || who.eq_ignore_ascii_case(&author) {
+                if state == "PENDING" {
                     continue;
+                }
+                // 코드 줄에 단 댓글과 답글은 코멘트 리뷰로 들어온다
+                if who.eq_ignore_ascii_case(&author) {
+                    author_moved_at = author_moved_at.max(Some(at));
+                    continue;
+                }
+                if state == "COMMENTED" && rv["author"]["__typename"] != "Bot" {
+                    feedback_at = feedback_at.max(Some(at));
                 }
                 reviews.push(Review { author: who.to_string(), state, submitted_at: at });
             }
@@ -290,6 +314,11 @@ impl GitHub {
                 review_decision: text(&n["reviewDecision"]),
                 pending,
                 reviews,
+                feedback_at,
+                author_moved_at,
+                todo: false,
+                todo_reason: "",
+                waiting: false,
                 turn: Turn::AuthorAction,
                 mine: false,
                 needs_me: false,

@@ -50,6 +50,10 @@ pub struct PullRequest {
     pub pending: Vec<PendingReviewer>,
     /// 작성자 본인 것을 뺀 리뷰, 시간순
     pub reviews: Vec<Review>,
+    /// 작성자가 아닌 사람이 마지막으로 댓글이나 코멘트 리뷰를 남긴 시각. 봇은 뺀다.
+    pub feedback_at: Option<DateTime<Utc>>,
+    /// 작성자가 마지막으로 움직인 시각: 커밋, 댓글, 답글, 리뷰 요청
+    pub author_moved_at: Option<DateTime<Utc>>,
 
     // classify가 채우는 값
     pub turn: Turn,
@@ -60,6 +64,12 @@ pub struct PullRequest {
     pub my_request_since: Option<DateTime<Utc>>,
     pub stale: bool,
     pub status: String,
+    /// 내가 열어 봐야 하는 PR인가. 막대와 트레이의 숫자가 이것을 센다.
+    pub todo: bool,
+    /// todo인 이유 하나. PR 하나는 한 번만 세므로 가장 앞선 이유만 둔다.
+    pub todo_reason: &'static str,
+    /// 내 PR이고 지금은 리뷰어 차례인가
+    pub waiting: bool,
 }
 
 impl PullRequest {
@@ -182,6 +192,31 @@ pub fn classify(pr: &mut PullRequest, me: &str, my_teams: &HashSet<String>, cfg:
         status.push_str(&format!(" · {} 방치", age(now - pr.updated_at)));
     }
     pr.status = status;
+
+    // 내 PR에 남이 댓글을 달았고 그 뒤로 내가 움직이지 않았는가
+    let unanswered = pr.feedback_at.is_some_and(|at| pr.author_moved_at.is_none_or(|moved| at > moved));
+    pr.todo_reason = if !pr.mine {
+        // 봇이 만든 PR은 봇 알림을 켠 경우에만 센다
+        if pr.needs_me && (!pr.author_is_bot || cfg.notify_bots) { "리뷰" } else { "" }
+    } else if pr.is_draft {
+        "Draft"
+    } else if pr.ci_state == "FAILURE" || pr.ci_state == "ERROR" {
+        "CI 실패"
+    } else if pr.mergeable == "CONFLICTING" {
+        "충돌"
+    } else if pr.turn == Turn::ReadyToMerge {
+        "머지 가능"
+    } else if pr.turn == Turn::AuthorAction && decision == "CHANGES_REQUESTED" {
+        "변경 요청"
+    } else if unanswered {
+        "댓글"
+    } else if pr.turn == Turn::AuthorAction {
+        "리뷰어 지정"
+    } else {
+        ""
+    };
+    pr.todo = !pr.todo_reason.is_empty();
+    pr.waiting = pr.mine && !pr.todo;
 }
 
 pub fn age(d: Duration) -> String {
@@ -237,6 +272,11 @@ mod tests {
             review_decision: String::new(),
             pending: Vec::new(),
             reviews: Vec::new(),
+            feedback_at: None,
+            author_moved_at: None,
+            todo: false,
+            todo_reason: "",
+            waiting: false,
             turn: Turn::AuthorAction,
             mine: false,
             needs_me: false,
@@ -348,6 +388,76 @@ mod tests {
         p.reviews.push(review("bob", "APPROVED", 30));
         run(&mut p, &[]);
         assert_eq!(p.turn, Turn::AuthorAction);
+    }
+
+    #[test]
+    fn review_request_is_todo_but_bot_pr_follows_setting() {
+        let mut p = pr("alice");
+        p.pending.push(pending("me", false));
+        run(&mut p, &[]);
+        assert!(p.todo && p.todo_reason == "리뷰" && !p.waiting);
+
+        let mut bot = pr("dependabot");
+        bot.author_is_bot = true;
+        bot.pending.push(pending("me", false));
+        run(&mut bot, &[]);
+        assert!(bot.needs_me && !bot.todo);
+    }
+
+    #[test]
+    fn my_pr_waiting_for_reviewer_is_not_todo() {
+        let mut p = pr("me");
+        p.pending.push(pending("bob", false));
+        run(&mut p, &[]);
+        assert!(!p.todo && p.waiting);
+    }
+
+    #[test]
+    fn comment_on_my_pr_is_todo_until_i_move() {
+        let mut p = pr("me");
+        p.pending.push(pending("bob", false));
+        p.feedback_at = Some(Utc::now() - Duration::minutes(10));
+        p.author_moved_at = Some(Utc::now() - Duration::minutes(30));
+        run(&mut p, &[]);
+        assert!(p.todo && p.todo_reason == "댓글" && !p.waiting);
+
+        p.author_moved_at = Some(Utc::now());
+        run(&mut p, &[]);
+        assert!(!p.todo && p.waiting);
+    }
+
+    #[test]
+    fn my_draft_problem_ready_and_change_request_are_todo() {
+        let mut draft = pr("me");
+        draft.is_draft = true;
+        run(&mut draft, &[]);
+        assert_eq!(draft.todo_reason, "Draft");
+
+        let mut broken = pr("me");
+        broken.pending.push(pending("bob", false));
+        broken.mergeable = "CONFLICTING".into();
+        run(&mut broken, &[]);
+        assert_eq!(broken.todo_reason, "충돌");
+
+        let mut ready = pr("me");
+        ready.reviews.push(review("bob", "APPROVED", 5));
+        ready.feedback_at = Some(Utc::now());
+        run(&mut ready, &[]);
+        assert_eq!(ready.todo_reason, "머지 가능");
+
+        let mut changes = pr("me");
+        changes.reviews.push(review("bob", "CHANGES_REQUESTED", 5));
+        run(&mut changes, &[]);
+        assert_eq!(changes.todo_reason, "변경 요청");
+    }
+
+    #[test]
+    fn other_peoples_prs_without_my_request_are_neither() {
+        let mut p = pr("alice");
+        p.pending.push(pending("bob", false));
+        p.feedback_at = Some(Utc::now());
+        run(&mut p, &[]);
+        assert!(!p.todo && !p.waiting);
     }
 
     #[test]

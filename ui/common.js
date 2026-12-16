@@ -36,6 +36,8 @@ function badgesFor(pr) {
     default:
       add(pr.status.split(' · ')[0], pr.mine ? 'amber' : '', pr.status);
   }
+  // 리뷰어를 기다리는 내 PR이라도 답하지 않은 댓글이 있으면 그것이 먼저다
+  if (pr.todoReason === '댓글') list.unshift({ text: '새 댓글', tone: 'amber', title: '내가 마지막으로 움직인 뒤에 달린 댓글이 있습니다' });
   if (pr.ciFailed) add('CI 실패', 'red');
   if (pr.conflict) add('충돌', 'red');
   if (pr.stale && pr.turn !== 'needsMe') add('방치', 'plain', pr.status);
@@ -54,7 +56,7 @@ function dotClass(pr) {
  * compact면 배지를 하나만 보여준다(작은 창용). onChange는 "오늘은 그만"을 누른 뒤 다시 그릴 때 부른다.
  */
 function prRow(pr, { compact = false, onChange } = {}) {
-  const row = el('div', 'pr' + (pr.needsMe ? ' needs-me' : '') + (pr.turn === 'draft' || (pr.stale && !pr.needsMe) ? ' dim' : ''));
+  const row = el('div', 'pr' + (pr.needsMe ? ' needs-me' : '') + (!pr.todo && (pr.turn === 'draft' || pr.needsMe || (pr.stale && !pr.needsMe)) ? ' dim' : ''));
   row.title = `${pr.title}\n${pr.status}`;
 
   const body = el('div', 'body');

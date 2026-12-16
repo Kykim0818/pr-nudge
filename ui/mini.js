@@ -43,48 +43,54 @@ function renderBar() {
     return;
   }
 
-  const waiting = snap.prs.filter((p) => p.needsMe);
-  const reRequested = waiting.filter((p) => p.reRequested).length;
-  const hot = waiting.some((p) => p.reRequested || p.stale);
-  ring.className = waiting.length === 0 ? '' : hot ? 'hot' : 'warn';
-  if (waiting.length === 0) ring.innerHTML = CHECK;
-  else ring.textContent = String(waiting.length);
+  const todo = snap.prs.filter((p) => p.todo);
+  ring.className = todo.length === 0 ? 'off' : 'todo';
+  if (todo.length === 0) ring.innerHTML = CHECK;
+  else ring.textContent = String(todo.length);
 
-  const mine = [];
-  if (snap.myActionCount > 0) mine.push(`내 조치 ${snap.myActionCount}`);
-  if (snap.myReadyCount > 0) mine.push(`머지 ${snap.myReadyCount}`);
+  // 첫째 줄: 내가 움직여야 하는 것만 굵게, 기다리는 것은 옆에 흐리게
+  const head = $('headline');
+  head.replaceChildren(el('span', todo.length === 0 ? 'none' : 'todo', todo.length === 0 ? '확인할 PR 없음' : `확인할 PR ${todo.length}`));
+  if (snap.waitingCount > 0) head.append(el('span', 'wait', ` · 기다리는 PR ${snap.waitingCount}`));
 
-  if (waiting.length === 0) {
-    $('headline').textContent = '밀린 리뷰 없음';
-    $('sub').textContent = mine.join(' · ') || `${snap.updated} 확인`;
-  } else {
-    $('headline').textContent = `리뷰 대기 ${waiting.length}건`;
-    // 목록은 오래 기다린 순서라 첫 번째가 가장 오래된 요청이다
-    const detail = [reRequested > 0 ? `재요청 ${reRequested}` : `${waiting[0].age} 전부터`];
-    $('sub').textContent = detail.concat(mine).join(' · ');
+  // 둘째 줄: 무엇 때문인지. PR 하나는 이유 하나로만 센다.
+  if (todo.length === 0) {
+    $('sub').textContent = snap.waitingCount > 0 ? '내 PR이 리뷰를 기다리는 중' : `걸린 PR 없음 · ${snap.updated} 확인`;
+    $('sub').title = '';
+    return;
   }
+  const reasons = new Map();
+  for (const p of todo) reasons.set(p.todoReason, (reasons.get(p.todoReason) || 0) + 1);
+  const all = [...reasons].sort((x, y) => y[1] - x[1]).map(([name, n]) => `${name} ${n}`);
+  // 막대가 좁아서 많은 이유 둘만 쓰고 나머지는 합친다. 전체는 마우스를 올리면 보인다.
+  const rest = todo.length - [...reasons.values()].sort((x, y) => y - x).slice(0, 2).reduce((a, n) => a + n, 0);
+  const parts = [all.slice(0, 2).join(' · ') + (rest > 0 ? ` 외 ${rest}` : '')];
+  if (snap.oldestTodo) parts.push(`가장 오래 ${snap.oldestTodo}`);
+  $('sub').textContent = parts.join(' · ');
+  $('sub').title = all.join(' · ');
 }
 
-/** 펼친 목록: 내 리뷰가 필요한 PR과, 내가 움직여야 하는 내 PR. */
+/** 펼친 목록: 내가 확인할 PR과, 리뷰어를 기다리는 내 PR. */
 function renderDetail() {
   const detail = $('detail');
   detail.replaceChildren();
   const sections = [
-    ['내 리뷰가 필요함', snap.prs.filter((p) => p.needsMe)],
-    ['내 PR', snap.prs.filter((p) => p.mine && !p.needsMe && p.turn !== 'draft')],
+    // 봇 알림을 꺼서 숫자에 안 들어간 봇 PR의 리뷰 요청도 흐리게 함께 보여준다
+    ['확인할 PR', snap.prs.filter((p) => p.todo || p.needsMe)],
+    ['기다리는 PR', snap.prs.filter((p) => p.waiting)],
   ];
   let total = 0;
   for (const [title, prs] of sections) {
     if (prs.length === 0) continue;
     total += prs.length;
     const head = el('div', 'group-head', title);
-    head.append(el('span', 'n', String(prs.length)));
+    head.append(el('span', 'n', String(prs.filter((p) => p.todo || p.waiting).length)));
     // PR 줄은 누르면 열리므로, 묶음 제목과 빈 곳을 잡고 창을 끌 수 있게 한다
     for (const node of [head, ...head.children]) node.setAttribute('data-tauri-drag-region', '');
     detail.append(head);
     for (const pr of prs) detail.append(prRow(pr, { compact: true, onChange: load }));
   }
-  if (total === 0) detail.append(el('div', 'none', snap.needsLogin ? '로그인이 필요합니다.' : '지금 볼 PR이 없습니다.'));
+  if (total === 0) detail.append(el('div', 'none', snap.needsLogin ? '로그인이 필요합니다.' : '확인할 PR도, 기다리는 PR도 없습니다.'));
 
   const more = el('div', 'more');
   const dashboard = el('button', '', '대시보드 모드로 전환');
