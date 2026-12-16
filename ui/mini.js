@@ -50,8 +50,8 @@ function renderBar() {
 
   // 첫째 줄: 내가 움직여야 하는 것만 굵게, 기다리는 것은 옆에 흐리게
   const head = $('headline');
-  head.replaceChildren(el('span', todo.length === 0 ? 'none' : 'todo', todo.length === 0 ? '확인할 PR 없음' : `확인할 PR ${todo.length}`));
-  if (snap.waitingCount > 0) head.append(el('span', 'wait', ` · 기다리는 PR ${snap.waitingCount}`));
+  head.replaceChildren(el('span', todo.length === 0 ? 'none' : 'todo', `확인할 PR ${todo.length}`));
+  head.append(el('span', 'wait', ` · 기다리는 PR ${snap.waitingCount}`));
 
   // 둘째 줄: 무엇 때문인지. PR 하나는 이유 하나로만 센다.
   if (todo.length === 0) {

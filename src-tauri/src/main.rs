@@ -385,7 +385,7 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     let menu = Menu::new(app)?;
     let todo: Vec<&PullRequest> = snapshot.prs.iter().filter(|p| p.todo).take(10).collect();
     if todo.is_empty() {
-        menu.append(&MenuItem::with_id(app, "none", "확인할 PR 없음", false, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, "none", "확인할 PR 0", false, None::<&str>)?)?;
     }
     for pr in todo {
         let reason = if pr.re_requested { "재요청" } else { pr.todo_reason };
