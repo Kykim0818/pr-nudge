@@ -257,6 +257,7 @@ function fillSettings() {
   $('work-start').value = c.workStart;
   $('work-end').value = c.workEnd;
   $('notify-bots').checked = c.notifyBots;
+  $('show-bar').checked = c.showBarOnNews !== false;
   $('stale').value = c.staleDays;
   $('draft-stale').value = c.draftStaleDays;
   $('refresh-min').value = c.refreshMinutes;
@@ -488,6 +489,7 @@ onChange('refresh-min', () => number('refresh-min', 'refreshMinutes'));
 onChange('work-start', () => ({ workStart: $('work-start').value }));
 onChange('work-end', () => ({ workEnd: $('work-end').value }));
 onChange('notify-bots', () => ({ notifyBots: $('notify-bots').checked }));
+onChange('show-bar', () => ({ showBarOnNews: $('show-bar').checked }));
 onChange('days', () => ({ workDays: [...$('days').querySelectorAll('input:checked')].map((b) => Number(b.value)) }));
 onChange('autostart', () => ({}));
 $('on-top-setting').addEventListener('change', () => invoke('set_always_on_top', { onTop: $('on-top-setting').checked }));

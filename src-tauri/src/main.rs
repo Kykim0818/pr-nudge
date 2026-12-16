@@ -245,13 +245,40 @@ fn open_app(app: &AppHandle) {
 static OPENING: Mutex<()> = Mutex::new(());
 
 fn show_mini(app: &AppHandle) {
-    if focus(app, MINI) {
+    open_mini(app, false);
+}
+
+/// 새 소식이 왔을 때 숨겨 둔 막대를 다시 띄운다. 쓰던 창의 포커스는 가져가지 않고, 이미 떠 있으면 건드리지 않는다.
+fn show_mini_quietly(app: &AppHandle) {
+    open_mini(app, true);
+}
+
+/// 포커스를 가져가지 않고 창을 보인다. `show()`는 Windows에서 창을 활성화하므로 따로 부른다.
+fn show_without_focus(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn ShowWindow(hwnd: *mut std::ffi::c_void, command: i32) -> i32;
+        }
+        const SW_SHOWNOACTIVATE: i32 = 4;
+        if let Ok(hwnd) = window.hwnd() {
+            unsafe { ShowWindow(hwnd.0 as *mut std::ffi::c_void, SW_SHOWNOACTIVATE) };
+            return;
+        }
+    }
+    let _ = window.show();
+}
+
+fn open_mini(app: &AppHandle, quiet: bool) {
+    let exists = move |app: &AppHandle| if quiet { app.get_webview_window(MINI).is_some() } else { focus(app, MINI) };
+    if exists(app) {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
         let _opening = OPENING.lock();
-        if focus(&app, MINI) {
+        if exists(&app) {
             return;
         }
         let saved = app.state::<Mini>().get();
@@ -266,6 +293,7 @@ fn show_mini(app: &AppHandle) {
             .skip_taskbar(true)
             .shadow(true)
             .visible(false)
+            .focused(!quiet)
             .build()
         else {
             return;
@@ -277,7 +305,11 @@ fn show_mini(app: &AppHandle) {
         if let Some(position) = mini_position(&app, saved) {
             let _ = window.set_position(position);
         }
-        let _ = window.show();
+        if quiet {
+            show_without_focus(&window);
+        } else {
+            let _ = window.show();
+        }
 
         let handle = app.clone();
         window.on_window_event(move |event| {
@@ -480,6 +512,9 @@ struct AppSink {
 impl Sink for AppSink {
     fn notify(&self, notice: Notice) {
         start_attention(&self.app);
+        if config::load_raw().map(|c| c.show_bar_on_news).unwrap_or(true) {
+            show_mini_quietly(&self.app);
+        }
         let _ = self
             .app
             .notification()

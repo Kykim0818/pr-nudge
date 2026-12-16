@@ -18,7 +18,8 @@ pub const TEMPLATE: &str = r#"{
   "workEnd": "18:00",
   "staleDays": 5,
   "draftStaleDays": 10,
-  "notifyBots": false
+  "notifyBots": false,
+  "showBarOnNews": true
 }
 "#;
 
@@ -100,6 +101,8 @@ pub struct Raw {
     pub stale_days: i64,
     pub draft_stale_days: i64,
     pub notify_bots: bool,
+    /// 알림을 보낼 때 숨겨 둔 막대를 다시 띄울지
+    pub show_bar_on_news: bool,
 }
 
 impl Default for Raw {
@@ -115,6 +118,7 @@ impl Default for Raw {
             stale_days: 5,
             draft_stale_days: 10,
             notify_bots: false,
+            show_bar_on_news: true,
         }
     }
 }
