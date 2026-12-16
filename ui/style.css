@@ -8,7 +8,9 @@
   --line: #e4e6ea;
   --accent: #4f46e5;
   --accent-text: #ffffff;
-  --hover: #f3f4f7;
+  /* 마우스를 올렸을 때: 놓인 바탕보다 명암이 약 1.2배 차이 나는 무채색 */
+  --hover: #e9ebef;
+  --hover-raised: #d9dce2;
 
   --red-bg: #fde8e8;    --red: #b42318;
   --amber-bg: #fdf0d5;  --amber: #93540a;
@@ -26,7 +28,8 @@
     --line: #282c35;
     --accent: #8b8ff8;
     --accent-text: #101216;
-    --hover: #1e222a;
+    --hover: #262a33;
+    --hover-raised: #2d323c;
 
     --red-bg: rgba(248, 113, 113, .16);   --red: #fca5a5;
     --amber-bg: rgba(251, 191, 36, .15);  --amber: #fcd34d;
@@ -67,7 +70,7 @@ button.icon, span.icon {
   width: 30px; padding: 0; border-color: transparent; background: none; color: var(--muted);
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
-button.icon:hover { background: var(--raised); color: var(--text); }
+button.icon:hover { background: var(--hover); color: var(--text); }
 button.icon.on { color: var(--accent); background: var(--blue-bg); }
 button.icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 button.link { height: auto; border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; }
@@ -252,7 +255,7 @@ body.mini { background: var(--surface); overflow: hidden; }
   border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--raised); color: var(--muted);
 }
 #wrap.up #toggle { border-top: 0; border-bottom: 1px solid var(--line); }
-#toggle:hover { background: var(--line); color: var(--text); }
+#toggle:hover { background: var(--hover-raised); color: var(--text); }
 #toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
 #toggle.flip svg { transform: rotate(180deg); }
 /* 새 소식: 확인할 때까지 호박색으로 천천히 숨 쉬듯 깜빡인다. 경고의 빨강은 쓰지 않는다. */
