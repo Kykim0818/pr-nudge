@@ -252,18 +252,23 @@ body.mini { background: var(--surface); overflow: hidden; }
 #bar button.icon { width: 26px; height: 26px; }
 /* 상태 줄. 종과 손잡이를 잘못 누르지 않게 사이에 눌리지 않는 틈을 두고, 마우스를 올린 쪽만 밝아진다. */
 #strip {
-  position: relative; flex: none; display: flex; align-items: stretch; gap: 8px; height: 26px; padding: 0 0 0 6px;
+  position: relative; flex: none; display: flex; align-items: stretch; gap: 8px; height: 26px; padding: 0 6px;
   border-top: 1px solid var(--line); background: var(--raised); color: var(--muted); font-size: 11.5px;
 }
 #mute {
   flex: none; align-self: center; display: flex; align-items: center; gap: 4px; height: 21px; margin: 0; padding: 0 6px; cursor: pointer;
   border: 0; border-radius: 6px; background: none; color: inherit; font-size: inherit; white-space: nowrap;
 }
-#mute svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#mute:hover { background: var(--hover-raised); color: var(--text); }
+#mute svg, #open-settings svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#mute:hover, #mute.picking, #open-settings:hover { background: var(--hover-raised); color: var(--text); }
+#open-settings {
+  flex: none; align-self: center; display: flex; align-items: center; justify-content: center; width: 26px; height: 21px; margin: 0; padding: 0;
+  cursor: pointer; border: 0; border-radius: 6px; background: none; color: inherit;
+}
+#open-settings svg { stroke-width: 2.2; }
 #mute.on { color: var(--amber); }
 #toggle {
-  flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px 0 0; cursor: pointer;
+  flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; padding: 0 6px 0 0; cursor: pointer;
   border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit;
 }
 #toggle:hover { background: var(--hover-raised); color: var(--text); }
@@ -302,11 +307,14 @@ body.mini { background: var(--surface); overflow: hidden; }
 #detail { flex: 1; min-height: 0; overflow: auto; }
 #detail .group-head { margin: 0; padding: 10px 12px 4px; cursor: grab; }
 #detail .pr { padding: 7px 8px 7px 12px; border-top: 0; }
-#detail .mute-row { display: flex; align-items: center; gap: 6px; margin: 8px 8px 0; font-size: 12px; color: var(--muted); }
-#detail .mute-row span { flex: 1; padding-left: 4px; }
-#detail .mute-row.on span { color: var(--amber); }
-#detail .more { display: flex; gap: 6px; margin: 6px 8px 8px; }
-#detail .more button:first-child { flex: 1; }
+/* 종을 누르면 나오는 줄. 높이는 mini.js의 MENU_HEIGHT와 같아야 한다. */
+#mute-menu {
+  flex: none; box-sizing: border-box; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 12px;
+  border-top: 1px solid var(--line); background: var(--raised); font-size: 12px; color: var(--muted);
+}
+#mute-menu[hidden] { display: none; }
+#mute-menu span { flex: 1; }
+#mute-menu button { height: 26px; }
 #detail .none { padding: 16px 12px; color: var(--muted); text-align: center; }
 /* 작은 창에서는 자리를 아끼려고, 마우스를 올렸을 때만 배지 자리에 "오늘은 그만"을 보여준다 */
 #detail .pr .snooze { display: none; }

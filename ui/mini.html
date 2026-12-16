@@ -28,10 +28,18 @@
       <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>
   </div>
-  <!-- 상태 줄: 왼쪽은 알림 잠시 끄기, 나머지는 펼치기 손잡이. -->
+  <!-- 상태 줄: 왼쪽은 알림 잠시 끄기, 가운데는 펼치기 손잡이, 오른쪽은 설정. -->
   <div id="strip">
     <button id="mute" type="button"></button>
     <button id="toggle" type="button" class="handle" title="펼치기"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><span id="checked"></span></button>
+    <button id="open-settings" type="button" title="설정"><svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </div>
+  <!-- 종을 누르면 상태 줄 아래에 나오는 줄: 알림을 얼마나 끌지 고른다. -->
+  <div id="mute-menu" hidden>
+    <span>알림 잠시 끄기</span>
+    <button type="button" data-minutes="60">1시간</button>
+    <button type="button" data-minutes="120">2시간</button>
+    <button type="button" data-minutes="">오늘</button>
   </div>
   <div id="detail" data-tauri-drag-region hidden></div>
 </div>

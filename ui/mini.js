@@ -2,7 +2,10 @@
 // invoke, listen, $, el, prRow는 common.js에 있다.
 
 const BAR_HEIGHT = 82; // 막대 56 + 상태 줄 26
+const MENU_HEIGHT = 40; // 알림 끄기 길이를 고르는 줄
 let expanded = false;
+// 종을 눌러 알림 끄기 길이를 고르는 중인지
+let menuOpen = false;
 let snap = null;
 // 글자 ✓는 가늘고 뾰족해서, 다른 아이콘과 같은 둥글고 굵은 선으로 그린다
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
@@ -32,7 +35,8 @@ function renderBar() {
   $('mute').className = muted ? 'on' : '';
   $('mute').innerHTML = muted ? BELL_OFF : BELL;
   if (muted) $('mute').append(el('span', '', snap.muteLabel));
-  $('mute').title = muted ? '알림 다시 켜기' : '1시간 동안 알림 끄기';
+  $('mute').title = muted ? '알림 다시 켜기' : '알림 잠시 끄기';
+  if (muted) menuOpen = false;
   $('checked').textContent = snap.updated ? `${snap.updated} 확인` : '';
   if (needsSetup()) {
     ring.className = 'off';
@@ -98,39 +102,16 @@ function renderDetail() {
     for (const pr of prs) detail.append(prRow(pr, { compact: true, onChange: load }));
   }
   if (total === 0) detail.append(el('div', 'none', snap.needsLogin ? '로그인이 필요합니다.' : '확인할 PR도, 기다리는 PR도 없습니다.'));
-
-  // 알림 잠시 끄기. 접힌 막대의 종은 1시간만, 여기서는 길이를 고른다.
-  const muteRow = el('div', 'mute-row' + (snap.muteLabel ? ' on' : ''));
-  muteRow.append(el('span', '', snap.muteLabel || '알림 잠시 끄기'));
-  const choices = snap.muteLabel ? [['다시 켜기', () => invoke('unmute')]] : [
-    ['1시간', () => invoke('mute', { minutes: 60 })],
-    ['2시간', () => invoke('mute', { minutes: 120 })],
-    ['오늘', () => invoke('mute', {})],
-  ];
-  for (const [label, run] of choices) {
-    const button = el('button', '', label);
-    button.type = 'button';
-    button.addEventListener('click', async () => { await run(); load(); });
-    muteRow.append(button);
-  }
-  detail.append(muteRow);
-
-  const more = el('div', 'more');
-  const overview = el('button', '', '전체 보기');
-  overview.type = 'button';
-  overview.addEventListener('click', () => invoke('open_overview'));
-  const settings = el('button', '', '설정');
-  settings.type = 'button';
-  settings.addEventListener('click', () => invoke('open_settings'));
-  more.append(overview, settings);
-  detail.append(more);
 }
 
 /** 내용에 맞춰 창 높이를 바꾼다. 항상 아래로 펼치고, 화면 아래가 모자라면 목록 안에서 스크롤한다. */
 async function fit() {
   $('wrap').classList.toggle('open', expanded);
   $('detail').hidden = !expanded;
-  const height = expanded ? BAR_HEIGHT + $('detail').scrollHeight : BAR_HEIGHT;
+  $('mute-menu').hidden = !menuOpen;
+  $('mute').classList.toggle('picking', menuOpen);
+  const base = BAR_HEIGHT + (menuOpen ? MENU_HEIGHT : 0);
+  const height = expanded ? base + $('detail').scrollHeight : base;
   await invoke('mini_resize', { height });
   // 화살표는 누르면 움직일 방향을 가리킨다: 접혀 있으면 아래, 펼쳐져 있으면 위
   $('toggle').classList.toggle('flip', expanded);
@@ -156,11 +137,27 @@ async function toggle() {
 }
 
 $('ring').addEventListener('click', toggle);
+// 종: 꺼져 있으면 바로 다시 켜고, 켜져 있으면 얼마나 끌지 고르는 줄을 여닫는다
 $('mute').addEventListener('click', async () => {
   if (!snap) return;
-  await (snap.muteLabel ? invoke('unmute') : invoke('mute', { minutes: 60 }));
+  if (snap.muteLabel) {
+    await invoke('unmute');
+    load();
+    return;
+  }
+  menuOpen = !menuOpen;
+  fit();
+});
+$('mute-menu').addEventListener('click', async (e) => {
+  const minutes = e.target.dataset?.minutes;
+  if (minutes === undefined) return;
+  menuOpen = false;
+  await invoke('mute', minutes ? { minutes: Number(minutes) } : {});
   load();
 });
+// 고르지 않고 다른 곳으로 가면 줄을 닫는다
+window.addEventListener('blur', () => { if (menuOpen) { menuOpen = false; fit(); } });
+$('open-settings').addEventListener('click', () => invoke('open_settings'));
 $('toggle').addEventListener('click', toggle);
 $('hide').addEventListener('click', () => invoke('hide_bar'));
 $('to-overview').addEventListener('click', () => invoke('open_overview'));
