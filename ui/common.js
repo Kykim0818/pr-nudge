@@ -1,4 +1,4 @@
-// 대시보드와 작은 창이 함께 쓰는 것: PR 한 줄을 그리는 방법.
+// 전체 보기와 막대가 함께 쓰는 것: PR 한 줄을 그리는 방법.
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 

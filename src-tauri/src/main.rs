@@ -71,12 +71,10 @@ struct LoginState {
     generation: AtomicU64,
 }
 
-/// 앱이 어떤 모습으로 떠 있는지. 막대 모드가 기본이고, 막대의 마지막 위치(물리 픽셀)를 기억한다.
+/// 막대의 상태. 마지막 위치(물리 픽셀)와 항상 위에 둘지를 기억한다.
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct MiniState {
-    /// true면 대시보드 모드, false면 막대 모드
-    dashboard: bool,
     /// 막대를 다른 창보다 항상 위에 둘지
     on_top: bool,
     x: Option<i32>,
@@ -85,7 +83,7 @@ struct MiniState {
 
 impl Default for MiniState {
     fn default() -> Self {
-        MiniState { dashboard: false, on_top: true, x: None, y: None }
+        MiniState { on_top: true, x: None, y: None }
     }
 }
 
@@ -156,7 +154,7 @@ fn alert_icon() -> Image<'static> {
     Image::new_owned(rgba, SIZE, SIZE)
 }
 
-/// 알림을 보낼 만한 소식이 왔을 때 부른다. 막대, 트레이 아이콘, (대시보드가 열려 있으면) 작업표시줄이 깜빡이기 시작한다.
+/// 알림을 보낼 만한 소식이 왔을 때 부른다. 막대, 트레이 아이콘, (전체 보기 창이 열려 있으면) 작업표시줄이 깜빡이기 시작한다.
 fn start_attention(app: &AppHandle) {
     let attention = app.state::<Attention>();
     attention.on.store(true, Ordering::SeqCst);
@@ -211,25 +209,6 @@ fn refresh_tray(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || update_tray(&handle));
 }
 
-/// 막대 모드와 대시보드 모드를 오간다. 한 번에 한 가지 창만 떠 있다.
-fn set_mode(app: &AppHandle, dashboard: bool) {
-    let mini = app.state::<Mini>();
-    mini.update(|s| s.dashboard = dashboard);
-    mini.save();
-    if dashboard {
-        if let Some(window) = app.get_webview_window(MINI) {
-            let _ = window.close();
-        }
-        show_window(app, View::Dashboard);
-    } else {
-        if let Some(window) = app.get_webview_window(WINDOW) {
-            let _ = window.close();
-        }
-        show_mini(app);
-    }
-    refresh_tray(app);
-}
-
 /// 막대를 항상 위에 둘지 바꾼다. 상태를 저장하고 열려 있는 창과 트레이에 알린다.
 fn set_on_top(app: &AppHandle, on_top: bool) {
     let mini = app.state::<Mini>();
@@ -247,15 +226,13 @@ fn setup_needed() -> bool {
     auth::current().is_none() || config::load_raw().map(|c| c.repos.is_empty()).unwrap_or(true)
 }
 
-/// 사람이 앱을 열었을 때: 첫 설정이 끝나지 않았으면 설정 흐름을, 끝났으면 지금 모드의 창을 띄운다.
+/// 사람이 앱을 열었을 때: 첫 설정이 끝나지 않았으면 설정 흐름을, 끝났으면 막대를 띄운다.
 fn open_app(app: &AppHandle) {
     let app = app.clone();
     // 로그인 확인이 GitHub CLI를 실행하므로 다른 스레드에서 한다
     std::thread::spawn(move || {
         if setup_needed() {
             show_window(&app, View::Setup);
-        } else if app.state::<Mini>().get().dashboard {
-            show_window(&app, View::Dashboard);
         } else {
             show_mini(&app);
         }
@@ -318,7 +295,8 @@ fn show_mini(app: &AppHandle) {
 /// 큰 창에 처음 보여줄 화면.
 #[derive(Clone, Copy, PartialEq)]
 enum View {
-    Dashboard,
+    /// 전체 보기: 지켜보는 저장소의 열린 PR 전부
+    Overview,
     /// 첫 설정 흐름: 로그인하고 저장소를 하나 이상 고른다
     Setup,
 }
@@ -341,7 +319,7 @@ fn show_window(app: &AppHandle, view: View) {
     });
 }
 
-/// 설정은 어느 모드에서든 별도 창으로 연다.
+/// 설정은 별도 창으로 연다.
 fn show_settings(app: &AppHandle) {
     if focus(app, SETTINGS) {
         return;
@@ -365,10 +343,9 @@ fn focus(app: &AppHandle, label: &str) -> bool {
     true
 }
 
-/// 트레이 아이콘 클릭: 지금 모드의 창이 떠 있으면 숨기고, 없으면 연다.
+/// 트레이 아이콘 클릭: 막대가 떠 있으면 숨기고, 없으면 연다.
 fn toggle_app(app: &AppHandle) {
-    let label = if app.state::<Mini>().get().dashboard { WINDOW } else { MINI };
-    match app.get_webview_window(label) {
+    match app.get_webview_window(MINI) {
         Some(window) if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) => {
             let _ = window.close();
         }
@@ -390,8 +367,7 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     let state = app.state::<Mini>().get();
     menu.append(&MenuItem::with_id(app, "open", "열기", true, None::<&str>)?)?;
-    let switch = if state.dashboard { "막대 모드로 전환" } else { "대시보드 모드로 전환" };
-    menu.append(&MenuItem::with_id(app, "mode", switch, true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "overview", "전체 보기", true, None::<&str>)?)?;
     menu.append(&CheckMenuItem::with_id(app, "on-top", "막대를 항상 위에", true, state.on_top, None::<&str>)?)?;
     match mute_label(&app.state::<Engine>()) {
         Some(label) => menu.append(&MenuItem::with_id(app, "unmute", format!("알림 다시 켜기 ({label})"), true, None::<&str>)?)?,
@@ -443,7 +419,7 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "unmute" => set_mute(app, None),
         "open" => open_app(app),
-        "mode" => set_mode(app, !app.state::<Mini>().get().dashboard),
+        "overview" => show_window(app, View::Overview),
         "on-top" => set_on_top(app, !app.state::<Mini>().get().on_top),
         "refresh" => app.state::<Engine>().refresh_now(),
         "settings" => show_settings(app),
@@ -593,12 +569,9 @@ fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, 
         "login": snapshot.login,
         "repoCount": snapshot.repo_count,
         "prCount": snapshot.prs.len(),
-        "needsMeCount": snapshot.needs_me_count(),
         "todoCount": snapshot.todo_count(),
         "waitingCount": snapshot.waiting_count(),
         "oldestTodo": prs.iter().filter(|p| p.todo).map(|p| todo_since(p)).min().map(|since| model::age(now - since)),
-        "myActionCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::AuthorAction).count(),
-        "myReadyCount": snapshot.prs.iter().filter(|p| p.mine && p.turn == Turn::ReadyToMerge).count(),
         "muteLabel": mute_label(&engine),
         "onTop": mini.get().on_top,
         "attention": attention.on.load(Ordering::SeqCst),
@@ -753,10 +726,10 @@ fn list_repos() -> Result<Vec<Value>, String> {
     github::list_repos()
 }
 
-/// "bar" 또는 "dashboard"로 모드를 바꾼다.
+/// 전체 보기 창을 연다. 막대는 그대로 둔다.
 #[tauri::command]
-fn switch_mode(app: AppHandle, mode: String) {
-    set_mode(&app, mode == "dashboard");
+fn open_overview(app: AppHandle) {
+    show_window(&app, View::Overview);
 }
 
 #[tauri::command]
@@ -799,17 +772,13 @@ fn setup_state(engine: tauri::State<'_, Engine>) -> Value {
     })
 }
 
-/// 첫 설정을 마친다. 막대 모드면 큰 창을 닫고 막대를 띄운다. 지금 모드("bar" 또는 "dashboard")를 돌려준다.
+/// 첫 설정을 마친다. 막대를 띄우고 설정 흐름이 있던 큰 창을 닫는다.
 #[tauri::command]
-fn finish_setup(app: AppHandle) -> &'static str {
-    if app.state::<Mini>().get().dashboard {
-        return "dashboard";
-    }
+fn finish_setup(app: AppHandle) {
     show_mini(&app);
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.close();
     }
-    "bar"
 }
 
 /// 막대 창의 높이를 바꾼다. 아래로 펼치는 것이 기본이고, 펼친 목록(`expanded_height`)이 아래에 들어갈
@@ -959,7 +928,7 @@ fn main() {
             login_cancel,
             logout,
             list_repos,
-            switch_mode,
+            open_overview,
             set_always_on_top,
             open_settings,
             open_setup,
@@ -980,7 +949,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            // 알림 클릭: PR 주소가 있으면 브라우저로, 없으면(묶음 알림) 대시보드로
+            // 알림 클릭: PR 주소가 있으면 브라우저로, 없으면(묶음 알림) 막대로
             let click = handle.clone();
             app.notification().on_action(move |performed| {
                 let url = performed
@@ -1027,10 +996,7 @@ fn main() {
             if settings_at_start {
                 show_settings(&handle);
             } else if autostarted {
-                // 컴퓨터를 켰을 때는 항상 막대로 시작한다. 설정이 덜 끝났으면 막대가 그 사실을 알린다.
-                let mini = app.state::<Mini>();
-                mini.update(|s| s.dashboard = false);
-                mini.save();
+                // 컴퓨터를 켰을 때는 설정 흐름을 띄우지 않는다. 설정이 덜 끝났으면 막대가 그 사실을 알린다.
                 show_mini(&handle);
             } else {
                 open_app(&handle);

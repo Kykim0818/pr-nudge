@@ -1,7 +1,7 @@
-// 대시보드 화면. 상태 계산은 전부 Rust 쪽에서 하고, 여기서는 받은 값을 그리기만 한다.
+// 전체 보기 화면. 상태 계산은 전부 Rust 쪽에서 하고, 여기서는 받은 값을 그리기만 한다.
 // invoke, listen, $, el, prRow는 common.js에 있다.
 
-// 이 창이 보여주는 화면. 같은 페이지를 대시보드 창, 설정 창, 첫 설정 흐름이 함께 쓴다.
+// 이 창이 보여주는 화면. 같은 페이지를 전체 보기 창, 설정 창, 첫 설정 흐름이 함께 쓴다.
 let view = location.hash === '#settings' ? 'settings' : location.hash === '#setup' ? 'setup' : 'list';
 
 // ---------------------------------------------------------------- PR 목록
@@ -35,10 +35,8 @@ function renderStats(snap) {
     $('stat-note').textContent = '불러오는 중…';
     return;
   }
-  const hot = snap.prs.some((p) => p.needsMe && (p.reRequested || p.stale));
-  stats.append(stat('리뷰 대기', snap.needsMeCount, snap.needsMeCount === 0 ? 'green' : hot ? 'red' : 'amber'));
-  if (snap.myActionCount > 0) stats.append(stat('내 조치 필요', snap.myActionCount, 'amber'));
-  if (snap.myReadyCount > 0) stats.append(stat('머지 가능', snap.myReadyCount, 'green'));
+  stats.append(stat('확인할 PR', snap.todoCount, snap.todoCount === 0 ? 'green' : 'amber'));
+  stats.append(stat('기다리는 PR', snap.waitingCount, 'plain'));
   $('stat-note').textContent = `열린 PR ${snap.prCount} · ${snap.updated} 갱신`;
 }
 
@@ -110,7 +108,6 @@ $('scope').addEventListener('click', (e) => {
   localStorage.setItem('scope', scope);
   load();
 });
-$('to-bar').addEventListener('click', () => invoke('switch_mode', { mode: 'bar' }));
 $('empty-add').addEventListener('click', () => invoke('open_settings'));
 
 // ---------------------------------------------------------------- 로그인
@@ -473,13 +470,8 @@ async function refreshSetup() {
 $('setup-done').addEventListener('click', async () => {
   $('autostart').checked = $('setup-autostart').checked;
   if (!(await save({}))) return;
-  // 막대 모드면 이 창은 닫히고 막대가 뜬다
-  if ((await invoke('finish_setup')) === 'dashboard') {
-    $('banner').after($('login'));
-    history.replaceState(null, '', location.pathname);
-    showView('list');
-    load();
-  }
+  // 이 창은 닫히고 막대가 뜬다
+  invoke('finish_setup');
 });
 
 function onChange(id, read) {
@@ -510,7 +502,7 @@ $('app-permissions').addEventListener('click', () => invoke('open_app_permission
 listen('snapshot-updated', load);
 listen('on-top-changed', (e) => { $('on-top-setting').checked = e.payload; });
 
-// 대시보드를 들여다보면 새 소식을 본 것이다. 막대와 트레이 아이콘, 작업표시줄의 깜빡임을 멈춘다.
+// 전체 보기를 들여다보면 새 소식을 본 것이다. 막대와 트레이 아이콘, 작업표시줄의 깜빡임을 멈춘다.
 const acknowledge = () => { if (view === 'list') invoke('acknowledge'); };
 window.addEventListener('focus', acknowledge);
 document.documentElement.addEventListener('mouseenter', acknowledge);

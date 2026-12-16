@@ -16,7 +16,7 @@ use std::time::SystemTime;
 pub struct Notice {
     pub title: String,
     pub body: String,
-    /// None이면 클릭 시 대시보드를 연다
+    /// None이면 클릭 시 막대를 연다
     pub url: Option<String>,
 }
 
@@ -37,10 +37,6 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn needs_me_count(&self) -> usize {
-        self.prs.iter().filter(|p| p.needs_me).count()
-    }
-
     /// 내가 열어 봐야 하는 PR의 수. 막대의 동그라미와 트레이 아이콘이 보여주는 숫자.
     pub fn todo_count(&self) -> usize {
         self.prs.iter().filter(|p| p.todo).count()

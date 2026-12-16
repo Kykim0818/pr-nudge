@@ -1,4 +1,4 @@
-// 막대 모드. 접혀 있을 때는 내 상태를 한 줄로, 펼치면 내가 볼 PR을 보여준다.
+// 막대. 접혀 있을 때는 내 상태를 한 줄로, 펼치면 내가 볼 PR을 보여준다.
 // invoke, listen, $, el, prRow는 common.js에 있다.
 
 const BAR_HEIGHT = 82; // 막대 56 + 상태 줄 26
@@ -116,13 +116,13 @@ function renderDetail() {
   detail.append(muteRow);
 
   const more = el('div', 'more');
-  const dashboard = el('button', '', '대시보드 모드로 전환');
-  dashboard.type = 'button';
-  dashboard.addEventListener('click', () => invoke('switch_mode', { mode: 'dashboard' }));
+  const overview = el('button', '', '전체 보기');
+  overview.type = 'button';
+  overview.addEventListener('click', () => invoke('open_overview'));
   const settings = el('button', '', '설정');
   settings.type = 'button';
   settings.addEventListener('click', () => invoke('open_settings'));
-  more.append(dashboard, settings);
+  more.append(overview, settings);
   detail.append(more);
 }
 
@@ -163,7 +163,7 @@ $('mute').addEventListener('click', async () => {
 });
 $('toggle').addEventListener('click', toggle);
 $('hide').addEventListener('click', () => invoke('hide_bar'));
-$('to-dashboard').addEventListener('click', () => invoke('switch_mode', { mode: 'dashboard' }));
+$('to-overview').addEventListener('click', () => invoke('open_overview'));
 $('on-top').addEventListener('change', () => invoke('set_always_on_top', { onTop: $('on-top').checked }));
 $('headline').parentElement.addEventListener('dblclick', toggle);
 
