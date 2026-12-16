@@ -314,7 +314,7 @@ pub fn list_repos() -> Result<Vec<Value>, String> {
     for _ in 0..10 {
         let mut data = gh.graphql(QUERY, json!({ "after": after }))?;
         let page = &mut data["viewer"]["repositories"];
-        for node in nodes(&page["nodes"]) {
+        for node in nodes(page) {
             if node["isArchived"] == true {
                 continue;
             }
@@ -326,4 +326,17 @@ pub fn list_repos() -> Result<Vec<Value>, String> {
         after = page["pageInfo"]["endCursor"].take();
     }
     Ok(repos)
+}
+
+#[cfg(test)]
+mod live_tests {
+    /// 실제 계정으로 저장소 목록을 읽는다. 로그인된 PC에서만: cargo test -- --ignored list_repos
+    #[test]
+    #[ignore]
+    fn list_repos_reads_accessible_repositories() {
+        let started = std::time::Instant::now();
+        let repos = super::list_repos().expect("저장소 목록");
+        println!("{}개, {:?}", repos.len(), started.elapsed());
+        assert!(!repos.is_empty());
+    }
 }

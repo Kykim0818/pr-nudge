@@ -259,7 +259,7 @@ body.mini { background: var(--surface); overflow: hidden; }
 .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 #detail { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); }
 #wrap.up #detail { border-top: 0; border-bottom: 1px solid var(--line); }
-#detail .group-head { margin: 10px 12px 4px; }
+#detail .group-head { margin: 0; padding: 10px 12px 4px; cursor: grab; }
 #detail .pr { padding: 7px 8px 7px 12px; border-top: 0; }
 #detail .more { display: flex; gap: 6px; margin: 6px 8px 8px; }
 #detail .more button:first-child { flex: 1; }

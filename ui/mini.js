@@ -63,6 +63,8 @@ function renderDetail() {
     total += prs.length;
     const head = el('div', 'group-head', title);
     head.append(el('span', 'n', String(prs.length)));
+    // PR 줄은 누르면 열리므로, 묶음 제목과 빈 곳을 잡고 창을 끌 수 있게 한다
+    for (const node of [head, ...head.children]) node.setAttribute('data-tauri-drag-region', '');
     detail.append(head);
     for (const pr of prs) detail.append(prRow(pr, { compact: true, onChange: load }));
   }
@@ -84,6 +86,8 @@ async function fit() {
   const wrap = $('wrap');
   wrap.classList.toggle('open', expanded);
   $('detail').hidden = !expanded;
+  // 펼칠 때는 창이 커지기 전에 방향을 맞춰 두어야 막대가 한 번 튀지 않는다. 접을 때는 창이 줄어든 뒤에 푼다.
+  if (expanded) wrap.classList.toggle('up', up);
   const height = expanded ? BAR_HEIGHT + $('detail').scrollHeight + 1 : BAR_HEIGHT;
   up = (await invoke('mini_resize', { height })) === 'up';
   wrap.classList.toggle('up', expanded && up);

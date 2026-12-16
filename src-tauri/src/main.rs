@@ -212,6 +212,10 @@ fn show_mini(app: &AppHandle) {
         else {
             return;
         };
+        // 창 크기가 바뀌는 순간 새로 드러나는 자리가 흰색으로 번쩍이지 않게, 화면 바탕과 같은 색을 깔아 둔다
+        let dark = window.theme().is_ok_and(|t| t == tauri::Theme::Dark);
+        let surface = if dark { tauri::window::Color(0x18, 0x1b, 0x21, 255) } else { tauri::window::Color(255, 255, 255, 255) };
+        let _ = window.set_background_color(Some(surface));
         if let Some(position) = mini_position(&app, saved) {
             let _ = window.set_position(position);
         }
