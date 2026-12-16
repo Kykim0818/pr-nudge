@@ -28,7 +28,7 @@ const WINDOW: &str = "main";
 const MINI: &str = "mini";
 const SETTINGS: &str = "settings";
 const MINI_WIDTH: f64 = 380.0;
-const MINI_HEIGHT: f64 = 68.0;
+const MINI_HEIGHT: f64 = 74.0;
 const MINI_MAX_HEIGHT: f64 = 460.0;
 
 const ICON_OK: &[u8] = include_bytes!("../icons/tray/ok.png");

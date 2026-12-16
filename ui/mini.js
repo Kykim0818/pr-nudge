@@ -1,7 +1,7 @@
 // 막대 모드. 접혀 있을 때는 내 상태를 한 줄로, 펼치면 내가 볼 PR을 보여준다.
 // invoke, listen, $, el, prRow는 common.js에 있다.
 
-const BAR_HEIGHT = 68; // 막대 56 + 손잡이 12
+const BAR_HEIGHT = 74; // 막대 56 + 손잡이 18
 let expanded = false;
 let snap = null;
 // 글자 ✓는 가늘고 뾰족해서, 다른 아이콘과 같은 둥글고 굵은 선으로 그린다
@@ -106,7 +106,7 @@ async function fit() {
   if (snap && !needsSetup()) {
     if (!expanded) renderDetail();
     $('detail').hidden = false;
-    full = BAR_HEIGHT + $('detail').scrollHeight + 1;
+    full = BAR_HEIGHT + $('detail').scrollHeight;
   }
   $('detail').hidden = !expanded;
   const height = expanded ? full : BAR_HEIGHT;
