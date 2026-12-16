@@ -119,8 +119,6 @@ cargo test --manifest-path src-tauri/Cargo.toml
 | `src-tauri/src/engine.rs` | 주기 조회와 알림 규칙 |
 | `src-tauri/src/main.rs` | 트레이, 알림, 창, 화면에 넘기는 데이터 |
 | `ui/` | 대시보드 화면 (빌드 단계 없는 HTML/CSS/JS) |
-| `legacy/` | 처음 만든 Windows 전용 버전(C#). 새 버전 검증이 끝나면 지울 예정 |
-| `spike/` | 알림 클릭 감지 시험판 |
 
 ## 제한
 
@@ -128,3 +126,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 - 저장소당 최근 갱신된 열린 PR 100건까지 읽습니다.
 - 나와 무관한 PR의 변화는 최대 `refreshMinutes`만큼 늦게 반영됩니다.
 - Windows에서 알림 클릭은 알림이 화면에 떠 있는 동안만 PR을 엽니다. 알림 센터로 넘어간 뒤에는 트레이 메뉴에서 여세요.
+
+## 라이선스
+
+[MIT](LICENSE)

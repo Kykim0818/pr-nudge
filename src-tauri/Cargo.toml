@@ -2,6 +2,7 @@
 name = "pr-nudge"
 version = "0.10.3"
 edition = "2021"
+license = "MIT"
 publish = false
 
 [build-dependencies]
