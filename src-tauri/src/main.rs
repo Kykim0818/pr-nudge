@@ -239,14 +239,21 @@ fn open_app(app: &AppHandle) {
     });
 }
 
+/// 창을 만드는 동안 잡는 잠금. 창은 다른 스레드에서 만들기 때문에, 트레이를 연달아 누르면
+/// 두 스레드가 모두 "아직 창이 없다"고 보고 같은 창을 두 개 만들 수 있다. 한 번에 하나만 만들고,
+/// 잠금을 잡은 뒤에 창이 그새 생겼는지 다시 본다.
+static OPENING: Mutex<()> = Mutex::new(());
+
 fn show_mini(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(MINI) {
-        let _ = window.show();
-        let _ = window.set_focus();
+    if focus(app, MINI) {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        let _opening = OPENING.lock();
+        if focus(&app, MINI) {
+            return;
+        }
         let saved = app.state::<Mini>().get();
         let Ok(window) = WebviewWindowBuilder::new(&app, MINI, WebviewUrl::App("mini.html".into()))
             .title("pr-nudge")
@@ -311,6 +318,10 @@ fn show_window(app: &AppHandle, view: View) {
     let app = app.clone();
     let page = if view == View::Setup { "index.html#setup" } else { "index.html" };
     std::thread::spawn(move || {
+        let _opening = OPENING.lock();
+        if focus(&app, WINDOW) {
+            return;
+        }
         let _ = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App(page.into()))
             .title("pr-nudge")
             .inner_size(1080.0, 640.0)
@@ -326,6 +337,10 @@ fn show_settings(app: &AppHandle) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
+        let _opening = OPENING.lock();
+        if focus(&app, SETTINGS) {
+            return;
+        }
         let _ = WebviewWindowBuilder::new(&app, SETTINGS, WebviewUrl::App("index.html#settings".into()))
             .title("pr-nudge 설정")
             .inner_size(780.0, 700.0)
@@ -344,7 +359,16 @@ fn focus(app: &AppHandle, label: &str) -> bool {
 }
 
 /// 트레이 아이콘 클릭: 막대가 떠 있으면 숨기고, 없으면 연다.
+/// 더블클릭은 클릭 두 번으로 들어오므로, 바로 앞 클릭에 붙어 온 것은 무시한다. 안 그러면 열자마자 닫힌다.
 fn toggle_app(app: &AppHandle) {
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    if let Ok(mut last) = LAST.lock() {
+        let now = std::time::Instant::now();
+        if last.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(500)) {
+            return;
+        }
+        *last = Some(now);
+    }
     match app.get_webview_window(MINI) {
         Some(window) if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) => {
             let _ = window.close();
