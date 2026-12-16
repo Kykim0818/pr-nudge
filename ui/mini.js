@@ -94,15 +94,22 @@ function renderDetail() {
   detail.append(more);
 }
 
-/** 내용에 맞춰 창 높이를 바꾼다. 화면 아래쪽에 있으면 위로 펼쳐진다. */
+/** 내용에 맞춰 창 높이를 바꾼다. 아래로 펼치고, 아래에 자리가 없을 때만 위로 펼친다. */
 async function fit() {
   const wrap = $('wrap');
   wrap.classList.toggle('open', expanded);
+  // 펼쳤을 때의 높이를 미리 잰다. 접혀 있어도 이 높이로 어느 쪽으로 펼쳐질지 정해 화살표에 보여준다.
+  let full = BAR_HEIGHT;
+  if (snap && !needsSetup()) {
+    if (!expanded) renderDetail();
+    $('detail').hidden = false;
+    full = BAR_HEIGHT + $('detail').scrollHeight + 1;
+  }
   $('detail').hidden = !expanded;
   // 펼칠 때는 창이 커지기 전에 방향을 맞춰 두어야 막대가 한 번 튀지 않는다. 접을 때는 창이 줄어든 뒤에 푼다.
   if (expanded) wrap.classList.toggle('up', up);
-  const height = expanded ? BAR_HEIGHT + $('detail').scrollHeight + 1 : BAR_HEIGHT;
-  up = (await invoke('mini_resize', { height })) === 'up';
+  const height = expanded ? full : BAR_HEIGHT;
+  up = (await invoke('mini_resize', { height, expandedHeight: full })) === 'up';
   wrap.classList.toggle('up', expanded && up);
   // 화살표는 누르면 움직일 방향을 가리킨다: 접혀 있으면 펼쳐질 쪽, 펼쳐져 있으면 접힐 쪽
   $('toggle').classList.toggle('flip', up !== expanded);

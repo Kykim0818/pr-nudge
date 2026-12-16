@@ -762,21 +762,28 @@ fn finish_setup(app: AppHandle) -> &'static str {
     "bar"
 }
 
-/// 작은 창의 높이를 바꾼다. 화면 아래쪽에 있으면 위로 펼쳐서 화면 밖으로 나가지 않게 한다.
-/// 위로 펼쳤으면 "up", 아래로 펼쳤으면 "down".
+/// 막대 창의 높이를 바꾼다. 아래로 펼치는 것이 기본이고, 펼친 목록(`expanded_height`)이 아래에 들어갈
+/// 자리가 없을 때만 위로 펼친다. 위로 펼치면(펼칠 것이면) "up", 아래면 "down".
 #[tauri::command]
-fn mini_resize(app: AppHandle, height: f64) -> &'static str {
+fn mini_resize(app: AppHandle, height: f64, expanded_height: f64) -> &'static str {
     let Some(window) = app.get_webview_window(MINI) else { return "down" };
     let scale = window.scale_factor().unwrap_or(1.0);
     // 테두리와 그림자를 뺀 안쪽 크기로 계산한다. 바깥 크기를 다시 넣으면 접고 펼 때마다 창이 커진다.
     let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size()) else { return "down" };
     let new_height = (height.clamp(MINI_HEIGHT, MINI_MAX_HEIGHT) * scale).round() as u32;
 
-    // 접힌 상태의 막대가 화면 가운데보다 아래에 있으면 위로 펼친다. 막대는 창의 위(아래로 펼침) 또는 아래(위로 펼침)에 붙어 있다.
+    // 막대는 창의 위(아래로 펼침) 또는 아래(위로 펼침)에 붙어 있다.
     let bar = (MINI_HEIGHT * scale) as i32;
     let was_up = app.state::<MiniDirection>().0.lock().map(|d| *d).unwrap_or(false);
     let bar_top = if was_up { position.y + size.height as i32 - bar } else { position.y };
-    let up = window.current_monitor().ok().flatten().is_some_and(|m| bar_top + bar / 2 > m.position().y + m.size().height as i32 / 2);
+    let full = (expanded_height.clamp(MINI_HEIGHT, MINI_MAX_HEIGHT) * scale).round() as i32;
+    let up = window.current_monitor().ok().flatten().is_some_and(|m| {
+        // 작업표시줄을 뺀 영역 안에서 잰다
+        let area = m.work_area();
+        let below = area.position.y + area.size.height as i32 - bar_top;
+        let above = bar_top + bar - area.position.y;
+        below < full && above > below
+    });
     let top = if up { bar_top + bar - new_height as i32 } else { bar_top };
 
     let _ = window.set_size(PhysicalSize::new((MINI_WIDTH * scale).round() as u32, new_height));
