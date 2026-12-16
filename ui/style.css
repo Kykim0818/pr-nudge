@@ -235,6 +235,7 @@ body.mini { background: var(--surface); overflow: hidden; }
   width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 0; flex: none;
   font-size: 16px; font-weight: 700; background: var(--green-bg); color: var(--green);
 }
+#ring svg { display: block; margin: auto; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #ring.warn { background: var(--amber-bg); color: var(--amber); }
 #ring.hot { background: var(--red-bg); color: var(--red); }
 #ring.off { background: var(--gray-bg); color: var(--gray); }

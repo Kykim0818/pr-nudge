@@ -4,6 +4,8 @@
 const BAR_HEIGHT = 68; // 막대 56 + 손잡이 12
 let expanded = false;
 let snap = null;
+// 글자 ✓는 가늘고 뾰족해서, 다른 아이콘과 같은 둥글고 굵은 선으로 그린다
+const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 let up = false; // 화면 아래쪽에 있어서 위로 펼쳐지는지
 
 /** 로그인이 안 됐거나 저장소가 없어서 첫 설정이 필요한 상태인지. */
@@ -45,7 +47,8 @@ function renderBar() {
   const reRequested = waiting.filter((p) => p.reRequested).length;
   const hot = waiting.some((p) => p.reRequested || p.stale);
   ring.className = waiting.length === 0 ? '' : hot ? 'hot' : 'warn';
-  ring.textContent = waiting.length === 0 ? '✓' : String(waiting.length);
+  if (waiting.length === 0) ring.innerHTML = CHECK;
+  else ring.textContent = String(waiting.length);
 
   const mine = [];
   if (snap.myActionCount > 0) mine.push(`내 조치 ${snap.myActionCount}`);
