@@ -166,6 +166,24 @@ footer .badge { font-weight: 500; }
 }
 #login-alt { margin-top: 22px; font-size: 12px; }
 
+/* ---------------------------------------------------------------- 첫 설정 */
+main.setup { padding: 28px 16px; }
+.setup-box { max-width: 560px; margin: 0 auto; }
+.setup-box h1 { font-size: 20px; margin: 0 0 14px; }
+.setup-box .panel { max-width: none; margin: 0; }
+.steps { display: flex; gap: 8px; list-style: none; padding: 0; margin: 0 0 14px; }
+.steps li { display: flex; align-items: center; gap: 8px; flex: 1; padding: 8px 12px; border-radius: 10px; background: var(--raised); color: var(--muted); }
+.steps b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--line); font-size: 12px; }
+.steps li.now { background: var(--blue-bg); color: var(--text); font-weight: 600; }
+.steps li.now b { background: var(--accent); color: var(--accent-text); }
+.steps li.done { color: var(--green); }
+.steps li.done b { background: var(--green-bg); color: var(--green); }
+#setup-repos .row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+#setup-repos .check { display: block; margin-top: 14px; }
+.ok-text { color: var(--green); font-weight: 600; margin: 0 0 14px !important; }
+.warn-text { color: var(--amber); }
+#empty button { margin-top: 4px; height: 32px; padding: 0 14px; }
+
 /* ---------------------------------------------------------------- 설정 */
 main.settings > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 main.settings section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
@@ -212,7 +230,7 @@ input[type="checkbox"] { accent-color: var(--accent); vertical-align: -2px; }
 body.mini { background: var(--surface); overflow: hidden; }
 #wrap { display: flex; flex-direction: column; height: 100%; }
 #wrap.up { flex-direction: column-reverse; }
-#bar { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 8px 0 12px; flex: none; }
+#bar { display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 8px 0 12px; flex: none; }
 #ring {
   width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 0; flex: none;
   font-size: 16px; font-weight: 700; background: var(--green-bg); color: var(--green);
@@ -220,17 +238,31 @@ body.mini { background: var(--surface); overflow: hidden; }
 #ring.warn { background: var(--amber-bg); color: var(--amber); }
 #ring.hot { background: var(--red-bg); color: var(--red); }
 #ring.off { background: var(--gray-bg); color: var(--gray); }
-#bar .txt { flex: 1; min-width: 0; }
+#bar .txt { flex: 1; min-width: 0; margin-left: 4px; }
 #headline { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bar button.icon { width: 26px; height: 26px; }
 #toggle svg { transition: transform .15s; }
-#wrap.open #toggle svg { transform: rotate(180deg); }
+#toggle.flip svg { transform: rotate(180deg); }
+/* 항상 위 스위치: 핀 그림과 켜짐/꺼짐이 보이는 손잡이 */
+.switch { display: inline-flex; align-items: center; gap: 4px; flex: none; cursor: pointer; color: var(--muted); }
+.switch svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch .track { position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--line); transition: background .15s; }
+.switch .track::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s;
+}
+.switch:has(input:checked) { color: var(--accent); }
+.switch input:checked + .track { background: var(--accent); }
+.switch input:checked + .track::after { transform: translateX(11px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 #detail { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); }
 #wrap.up #detail { border-top: 0; border-bottom: 1px solid var(--line); }
 #detail .group-head { margin: 10px 12px 4px; }
 #detail .pr { padding: 7px 8px 7px 12px; border-top: 0; }
-#detail .more { display: block; width: calc(100% - 16px); margin: 6px 8px 8px; }
+#detail .more { display: flex; gap: 6px; margin: 6px 8px 8px; }
+#detail .more button:first-child { flex: 1; }
 #detail .none { padding: 16px 12px; color: var(--muted); text-align: center; }
 /* 작은 창에서는 자리를 아끼려고, 마우스를 올렸을 때만 배지 자리에 "오늘은 그만"을 보여준다 */
 #detail .pr .snooze { display: none; }

@@ -8,7 +8,7 @@
 </head>
 <body class="mini">
 
-<!-- 항상 위에 떠 있는 작은 창. 막대를 끌어 옮기고, 숫자나 화살표를 눌러 펼친다. -->
+<!-- 막대 모드. 막대를 끌어 옮기고, 숫자나 화살표를 눌러 펼친다. -->
 <div id="wrap">
   <div id="bar" data-tauri-drag-region>
     <button id="ring" type="button" title="펼치기">·</button>
@@ -16,10 +16,18 @@
       <div id="headline" data-tauri-drag-region>불러오는 중…</div>
       <div id="sub" data-tauri-drag-region></div>
     </div>
+    <label id="on-top-switch" class="switch" title="항상 위에 두기">
+      <svg viewBox="0 0 16 16"><path d="M10 1.800l4.200 4.200-1.600.500-2.300 2.300.200 2.900-1.700.800-5.300-5.300.800-1.700 2.900.200 2.300-2.300zM6.200 9.800L2 14"/></svg>
+      <input id="on-top" type="checkbox">
+      <span class="track"></span>
+    </label>
+    <button id="to-dashboard" type="button" class="icon" title="대시보드 모드로 전환">
+      <svg viewBox="0 0 16 16"><rect x="2" y="2.500" width="12" height="11" rx="2"/><path d="M2 6h12M6 6v7.500"/></svg>
+    </button>
     <button id="toggle" type="button" class="icon" title="펼치기">
       <svg viewBox="0 0 16 16"><path d="M4 6.500l4 4 4-4"/></svg>
     </button>
-    <button id="unpin" type="button" class="icon" title="작은 창 닫기">
+    <button id="hide" type="button" class="icon" title="트레이로 숨기기">
       <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
     </button>
   </div>

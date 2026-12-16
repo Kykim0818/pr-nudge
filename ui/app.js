@@ -1,6 +1,9 @@
 // 대시보드 화면. 상태 계산은 전부 Rust 쪽에서 하고, 여기서는 받은 값을 그리기만 한다.
 // invoke, listen, $, el, prRow는 common.js에 있다.
 
+// 이 창이 보여주는 화면. 같은 페이지를 대시보드 창, 설정 창, 첫 설정 흐름이 함께 쓴다.
+let view = location.hash === '#settings' ? 'settings' : location.hash === '#setup' ? 'setup' : 'list';
+
 // ---------------------------------------------------------------- PR 목록
 
 const GROUPS = [
@@ -42,7 +45,6 @@ function renderStats(snap) {
 function render(snap) {
   renderLogin(snap);
   renderStats(snap);
-  $('pin').classList.toggle('on', snap.pinned);
   for (const button of $('scope').children) button.classList.toggle('on', button.dataset.scope === scope);
 
   const prs = scope === 'mine' ? snap.prs.filter((p) => p.involved) : snap.prs;
@@ -64,14 +66,17 @@ function render(snap) {
 
   list.hidden = snap.needsLogin;
   const hiddenCount = snap.prs.length - prs.length;
+  const noRepos = snap.repoCount === 0;
   $('empty').hidden = snap.needsLogin || prs.length > 0 || !snap.updated;
-  $('empty').textContent = snap.repoCount === 0
-    ? '감시할 저장소가 없습니다. 오른쪽 위 설정에서 저장소를 추가하세요.'
+  $('empty-add').hidden = !noRepos;
+  $('empty-text').textContent = noRepos
+    ? '감시할 저장소가 없습니다. 저장소를 하나 이상 추가해야 PR을 보여주고 알릴 수 있습니다.'
     : hiddenCount > 0
       ? `나와 관련된 PR이 없습니다. "전체"를 누르면 다른 PR ${hiddenCount}건을 볼 수 있습니다.`
       : '열린 PR이 없습니다.';
 
-  const errors = snap.needsLogin ? [] : snap.errors;
+  // 저장소가 없다는 것은 위의 빈 화면이 이미 말하고 있다
+  const errors = snap.needsLogin ? [] : snap.errors.filter((e) => !(noRepos && e.startsWith('감시할 저장소가 없습니다')));
   $('banner').hidden = errors.length === 0;
   $('banner-text').textContent = errors.join('\n');
   $('org-help').hidden = !snap.needsOrgApproval;
@@ -89,6 +94,8 @@ function render(snap) {
 }
 
 async function load() {
+  if (view === 'setup') return refreshSetup();
+  if (view === 'settings') return refreshAccount();
   render(await invoke('get_snapshot'));
 }
 
@@ -103,7 +110,8 @@ $('scope').addEventListener('click', (e) => {
   localStorage.setItem('scope', scope);
   load();
 });
-$('pin').addEventListener('click', () => invoke('set_pin', { pinned: !$('pin').classList.contains('on') }));
+$('to-bar').addEventListener('click', () => invoke('switch_mode', { mode: 'bar' }));
+$('empty-add').addEventListener('click', () => invoke('open_settings'));
 
 // ---------------------------------------------------------------- 로그인
 
@@ -210,13 +218,17 @@ let accessible = null;   // 접근할 수 있는 저장소 목록. 아직 안 �
 let accessibleError = '';
 
 function showView(name) {
+  view = name;
   $('view-list').hidden = name !== 'list';
+  $('view-setup').hidden = name !== 'setup';
   $('view-settings').hidden = name !== 'settings';
 }
 
 function showSettingsError(message) {
-  $('settings-error').textContent = message || '';
-  $('settings-error').hidden = !message;
+  for (const id of ['settings-error', 'setup-error']) {
+    $(id).textContent = message || '';
+    $(id).hidden = !message;
+  }
 }
 
 let savedTimer = 0;
@@ -298,8 +310,12 @@ async function removeRepo(name) {
 function renderWatched() {
   const box = $('watched');
   box.replaceChildren();
+  $('setup-done').disabled = config.repos.length === 0;
+  $('setup-need').hidden = config.repos.length > 0;
   if (config.repos.length === 0) {
-    box.append(el('span', 'muted', '아직 추가한 저장소가 없습니다. 아래에서 골라 추가하세요.'));
+    box.append(view === 'setup'
+      ? el('span', 'muted', '아직 추가한 저장소가 없습니다. 아래에서 골라 추가하세요.')
+      : el('span', 'warn-text', '감시할 저장소가 없습니다. 하나 이상 추가해야 PR을 보여주고 알릴 수 있습니다.'));
     return;
   }
   for (const name of config.repos) {
@@ -345,7 +361,10 @@ function renderRepoResults() {
   if (note) box.append(el('div', 'repo-note', note));
 }
 
+let loadingAccessible = false;
 async function loadAccessible() {
+  if (loadingAccessible) return;
+  loadingAccessible = true;
   accessible = null;
   accessibleError = '';
   renderRepoResults();
@@ -354,6 +373,7 @@ async function loadAccessible() {
   } catch (message) {
     accessibleError = `저장소 목록을 불러오지 못했습니다: ${message}. 주소를 직접 적어 추가할 수는 있습니다.`;
   }
+  loadingAccessible = false;
   renderRepoResults();
 }
 
@@ -374,6 +394,7 @@ function renderAccount(data) {
     ? '로그인되지 않음'
     : `${data.login ?? '확인 중'} · ${data.auth === 'app' ? 'pr-nudge 앱으로 로그인' : 'GitHub CLI로 로그인'}`;
   $('logout').hidden = data.needsLogin;
+  $('login-open').hidden = !data.needsLogin;
   $('app-permissions').hidden = data.auth !== 'app';
   $('logout-confirm').hidden = true;
   $('logout-warning').textContent = data.auth === 'app'
@@ -391,31 +412,76 @@ $('logout-yes').addEventListener('click', async () => {
     return;
   }
   accessible = null;
-  showView('list');
+  renderRepoResults();
+  refreshAccount();
 });
+$('login-open').addEventListener('click', () => invoke('open_setup'));
+
+/** 설정 창이 열려 있는 동안 로그인 상태가 바뀌면 계정 줄만 다시 그린다. 입력 중인 값은 건드리지 않는다. */
+async function refreshAccount() {
+  if (!config) return;
+  const data = await invoke('get_settings');
+  renderAccount(data);
+  if (accessible === null && !accessibleError && !data.needsLogin) loadAccessible();
+}
 
 // ---- 열기와 입력 연결
 
-async function openSettings() {
+/** 저장된 설정을 읽어 입력란을 채운다. 설정 창과 첫 설정 흐름이 함께 쓴다. */
+async function loadSettings() {
   showSettingsError('');
-  showView('settings');
   let data;
   try {
     data = await invoke('get_settings');
   } catch (message) {
     showSettingsError(String(message));
-    return;
+    return null;
   }
   config = data.config;
   renderAccount(data);
   $('autostart').checked = data.autostart;
-  $('pin-setting').checked = data.pinned;
+  $('on-top-setting').checked = data.onTop;
   $('config-path').textContent = data.configPath;
   $('repo-input').value = '';
   fillSettings();
-  document.querySelector('main.settings').scrollTop = 0;
-  if (accessible === null && !data.needsLogin) loadAccessible();
+  return data;
 }
+
+// ---------------------------------------------------------------- 첫 설정
+// 로그인이 안 됐거나 저장소가 없는 채로 앱을 열면 나온다. 1단계 로그인, 2단계 저장소 선택.
+
+let setupLoaded = false;
+
+async function refreshSetup() {
+  const state = await invoke('setup_state');
+  if (view !== 'setup') return;
+  $('step-1').className = state.loggedIn ? 'done' : 'now';
+  $('step-2').className = state.loggedIn ? 'now' : '';
+  $('setup-login').hidden = state.loggedIn;
+  $('setup-repos').hidden = !state.loggedIn;
+  renderLogin({ needsLogin: !state.loggedIn });
+  if (!state.loggedIn) {
+    setupLoaded = false;
+    return;
+  }
+  $('setup-account').textContent = state.login ? `✓ ${state.login} 계정으로 로그인됨` : '✓ GitHub에 로그인됨';
+  if (!setupLoaded) {
+    setupLoaded = true;
+    if (await loadSettings()) loadAccessible();
+  }
+}
+
+$('setup-done').addEventListener('click', async () => {
+  $('autostart').checked = $('setup-autostart').checked;
+  if (!(await save({}))) return;
+  // 막대 모드면 이 창은 닫히고 막대가 뜬다
+  if ((await invoke('finish_setup')) === 'dashboard') {
+    $('banner').after($('login'));
+    history.replaceState(null, '', location.pathname);
+    showView('list');
+    load();
+  }
+});
 
 function onChange(id, read) {
   $(id).addEventListener('change', () => { if (config) save(read()); });
@@ -434,10 +500,9 @@ onChange('work-end', () => ({ workEnd: $('work-end').value }));
 onChange('notify-bots', () => ({ notifyBots: $('notify-bots').checked }));
 onChange('days', () => ({ workDays: [...$('days').querySelectorAll('input:checked')].map((b) => Number(b.value)) }));
 onChange('autostart', () => ({}));
-$('pin-setting').addEventListener('change', () => invoke('set_pin', { pinned: $('pin-setting').checked }));
+$('on-top-setting').addEventListener('change', () => invoke('set_always_on_top', { onTop: $('on-top-setting').checked }));
 
-$('open-settings').addEventListener('click', openSettings);
-$('settings-close').addEventListener('click', () => { showView('list'); load(); });
+$('open-settings').addEventListener('click', () => invoke('open_settings'));
 $('open-config').addEventListener('click', () => invoke('open_config_file'));
 $('org-open').addEventListener('click', () => invoke('open_app_permissions'));
 $('app-permissions').addEventListener('click', () => invoke('open_app_permissions'));
@@ -445,10 +510,16 @@ $('app-permissions').addEventListener('click', () => invoke('open_app_permission
 // ---------------------------------------------------------------- 시작
 
 listen('snapshot-updated', load);
-listen('open-settings', openSettings);
-listen('pinned-changed', (e) => {
-  $('pin').classList.toggle('on', e.payload);
-  $('pin-setting').checked = e.payload;
-});
-load();
-if (location.hash === '#settings') openSettings();
+listen('on-top-changed', (e) => { $('on-top-setting').checked = e.payload; });
+
+showView(view);
+if (view === 'setup') {
+  // 로그인 안내와 저장소 고르기는 설정 흐름 안에 놓는다
+  $('setup-login').append($('login'));
+  $('setup-picker').append($('repo-picker'));
+}
+if (view === 'settings') {
+  loadSettings().then((data) => { if (data && !data.needsLogin) loadAccessible(); });
+} else {
+  load();
+}

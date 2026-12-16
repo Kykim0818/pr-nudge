@@ -279,7 +279,7 @@ impl Worker {
                 self.login_notified = true;
                 self.emit(Notice {
                     title: NEED_LOGIN.to_string(),
-                    body: "이 알림을 누르거나 트레이 아이콘에서 대시보드를 열어 로그인하세요.".to_string(),
+                    body: "이 알림을 누르거나 트레이 아이콘을 눌러 로그인하세요.".to_string(),
                     url: None,
                 });
             }

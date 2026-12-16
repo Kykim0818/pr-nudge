@@ -18,8 +18,8 @@
       <button type="button" data-scope="mine">내 것</button>
       <button type="button" data-scope="all">전체</button>
     </div>
-    <button id="pin" type="button" class="icon" title="항상 위에 작게 띄우기">
-      <svg viewBox="0 0 16 16"><path d="M10 1.8l4.2 4.2-1.6.5-2.3 2.3.2 2.9-1.7.8-5.300-5.300.8-1.700 2.900.200 2.300-2.300zM6.2 9.800L2 14"/></svg>
+    <button id="to-bar" type="button" class="icon" title="막대 모드로 전환">
+      <svg viewBox="0 0 16 16"><rect x="1.500" y="2.500" width="13" height="11" rx="2" stroke-dasharray="2 2"/><rect x="4" y="8.500" width="8" height="3" rx="1.500"/></svg>
     </button>
     <button id="refresh" type="button" class="icon" title="새로고침">
       <svg viewBox="0 0 16 16"><path d="M13.500 8a5.500 5.500 0 1 1-1.600-3.900M13.500 2v3h-3"/></svg>
@@ -68,17 +68,44 @@
     </div>
 
     <div id="list"></div>
-    <p id="empty" hidden></p>
+    <div id="empty" hidden>
+      <p id="empty-text"></p>
+      <button id="empty-add" type="button" class="primary" hidden>저장소 추가</button>
+    </div>
   </main>
   <footer id="footer"></footer>
+</section>
+
+<!-- 첫 설정: 로그인하고 저장소를 하나 이상 고른다 -->
+<section id="view-setup" class="view" hidden>
+  <main class="setup">
+    <div class="setup-box">
+      <h1>pr-nudge 시작하기</h1>
+      <ol class="steps">
+        <li id="step-1"><b>1</b>GitHub 로그인</li>
+        <li id="step-2"><b>2</b>저장소 선택</li>
+      </ol>
+      <div id="setup-login"></div>
+      <div id="setup-repos" class="panel" hidden>
+        <p id="setup-account" class="ok-text"></p>
+        <h2>PR을 지켜볼 저장소를 고르세요</h2>
+        <p class="muted">하나 이상 추가해야 시작할 수 있습니다. 나중에 설정에서 바꿀 수 있습니다.</p>
+        <div id="setup-picker"></div>
+        <label class="check"><input id="setup-autostart" type="checkbox" checked> 컴퓨터를 켜면 자동으로 시작</label>
+        <p id="setup-error" class="error-text" hidden></p>
+        <div class="row">
+          <button id="setup-done" type="button" class="primary" disabled>시작하기</button>
+          <span id="setup-need" class="muted">저장소를 하나 이상 추가하세요.</span>
+        </div>
+        <p class="hint">시작하면 화면 구석에 작은 막대가 뜨고, 내 리뷰를 기다리는 PR 수를 계속 보여줍니다. 막대의 대시보드 버튼으로 큰 화면으로 바꿀 수 있습니다.</p>
+      </div>
+    </div>
+  </main>
 </section>
 
 <!-- 설정 -->
 <section id="view-settings" class="view" hidden>
   <header class="top">
-    <button id="settings-close" type="button" class="icon" title="돌아가기">
-      <svg viewBox="0 0 16 16"><path d="M9.500 3.500L5 8l4.500 4.500"/></svg>
-    </button>
     <div class="title">설정</div>
     <span class="spacer"></span>
     <span id="saved">저장됨</span>
@@ -90,6 +117,7 @@
       <h3>계정</h3>
       <div class="row">
         <span id="account"></span>
+        <button id="login-open" type="button" class="primary" hidden>로그인</button>
         <button id="app-permissions" type="button" hidden>앱 권한 보기</button>
         <button id="logout" type="button" class="danger" hidden>로그아웃</button>
       </div>
@@ -104,9 +132,11 @@
 
     <section>
       <h3>감시할 저장소</h3>
-      <div id="watched"></div>
-      <input id="repo-input" type="text" placeholder="저장소 검색, 또는 주소 붙여넣기 (owner/name, https://github.com/owner/name)" spellcheck="false">
-      <div id="repo-results"></div>
+      <div id="repo-picker">
+        <div id="watched"></div>
+        <input id="repo-input" type="text" placeholder="저장소 검색, 또는 주소 붙여넣기 (owner/name, https://github.com/owner/name)" spellcheck="false">
+        <div id="repo-results"></div>
+      </div>
     </section>
 
     <section>
@@ -143,8 +173,8 @@
       <div class="grid">
         <label for="autostart">자동 실행</label>
         <span><label><input id="autostart" type="checkbox"> 컴퓨터에 로그인하면 pr-nudge 시작</label></span>
-        <label for="pin-setting">작은 창</label>
-        <span><label><input id="pin-setting" type="checkbox"> 항상 위에 작게 띄우기</label></span>
+        <label for="on-top-setting">막대</label>
+        <span><label><input id="on-top-setting" type="checkbox"> 다른 창보다 항상 위에 두기</label></span>
         <label>설정 파일</label>
         <span><span id="config-path" class="muted"></span> <button id="open-config" type="button">파일 열기</button></span>
       </div>
