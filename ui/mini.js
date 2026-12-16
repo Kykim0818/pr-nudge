@@ -54,7 +54,7 @@ function renderBar() {
   if (todo.length === 0) ring.innerHTML = CHECK;
   else ring.textContent = String(todo.length);
 
-  // 첫째 줄: 내가 움직여야 하는 것만 굵게, 기다리는 것은 옆에 흐리게
+  // 첫째 줄: 두 숫자를 항상 같은 자리에, 전부 굵게
   const head = $('headline');
   head.replaceChildren(el('span', todo.length === 0 ? 'none' : 'todo', `확인할 PR ${todo.length}`));
   head.append(el('span', 'wait', ` · 기다리는 PR ${snap.waitingCount}`));
