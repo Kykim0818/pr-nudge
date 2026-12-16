@@ -50,7 +50,8 @@ function renderBar() {
   }
 
   const todo = snap.prs.filter((p) => p.todo);
-  ring.className = todo.length === 0 ? 'off' : 'todo';
+  // 확인할 것이 없으면 초록 체크. 회색은 설정 필요·불러오는 중에만 쓴다.
+  ring.className = todo.length === 0 ? 'clear' : 'todo';
   if (todo.length === 0) ring.innerHTML = CHECK;
   else ring.textContent = String(todo.length);
 
