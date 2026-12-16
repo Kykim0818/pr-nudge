@@ -30,6 +30,8 @@ const SETTINGS: &str = "settings";
 const MINI_WIDTH: f64 = 380.0;
 const MINI_HEIGHT: f64 = 82.0;
 const MINI_MAX_HEIGHT: f64 = 460.0;
+/// 펼친 목록이 이보다 좁아질 자리에서는 창을 위로 올린다. PR 서너 줄 높이.
+const MINI_MIN_LIST: f64 = 200.0;
 
 const ICON_OK: &[u8] = include_bytes!("../icons/tray/ok.png");
 const ICON_ERROR: &[u8] = include_bytes!("../icons/tray/error.png");
@@ -297,16 +299,9 @@ fn show_mini(app: &AppHandle) {
         window.on_window_event(move |event| {
             let mini = handle.state::<Mini>();
             match event {
-                // 기억하는 것은 접힌 막대의 위치다. 위로 펼쳐져 있으면 막대는 창의 아래쪽에 있다.
+                // 기억하는 것은 접힌 막대의 위치다. 펼치느라 올라가 있으면 그만큼 아래다.
                 WindowEvent::Moved(position) => {
-                    let up = handle.state::<MiniDirection>().0.lock().map(|d| *d).unwrap_or(false);
-                    let offset = match handle.get_webview_window(MINI) {
-                        Some(w) if up => {
-                            let bar = (MINI_HEIGHT * w.scale_factor().unwrap_or(1.0)) as i32;
-                            w.inner_size().map(|s| s.height as i32 - bar).unwrap_or(0)
-                        }
-                        _ => 0,
-                    };
+                    let offset = handle.state::<MiniLift>().0.lock().map(|l| *l).unwrap_or(0);
                     mini.update(|s| {
                         s.x = Some(position.x);
                         s.y = Some(position.y + offset);
@@ -820,38 +815,49 @@ fn finish_setup(app: AppHandle) -> &'static str {
 /// 막대 창의 높이를 바꾼다. 아래로 펼치는 것이 기본이고, 펼친 목록(`expanded_height`)이 아래에 들어갈
 /// 자리가 없을 때만 위로 펼친다. 위로 펼치면(펼칠 것이면) "up", 아래면 "down".
 #[tauri::command]
-fn mini_resize(app: AppHandle, height: f64, expanded_height: f64) -> &'static str {
-    let Some(window) = app.get_webview_window(MINI) else { return "down" };
+fn mini_resize(app: AppHandle, height: f64) {
+    let Some(window) = app.get_webview_window(MINI) else { return };
     let scale = window.scale_factor().unwrap_or(1.0);
     // 테두리와 그림자를 뺀 안쪽 크기로 계산한다. 바깥 크기를 다시 넣으면 접고 펼 때마다 창이 커진다.
-    let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size()) else { return "down" };
-    let new_height = (height.clamp(MINI_HEIGHT, MINI_MAX_HEIGHT) * scale).round() as u32;
+    let Ok(position) = window.outer_position() else { return };
+    let lift = app.state::<MiniLift>();
+    let Ok(mut lifted) = lift.0.lock() else { return };
 
-    // 막대는 창의 위(아래로 펼침) 또는 아래(위로 펼침)에 붙어 있다.
-    let bar = (MINI_HEIGHT * scale) as i32;
-    let was_up = app.state::<MiniDirection>().0.lock().map(|d| *d).unwrap_or(false);
-    let bar_top = if was_up { position.y + size.height as i32 - bar } else { position.y };
-    let full = (expanded_height.clamp(MINI_HEIGHT, MINI_MAX_HEIGHT) * scale).round() as i32;
-    let up = window.current_monitor().ok().flatten().is_some_and(|m| {
-        // 작업표시줄을 뺀 영역 안에서 잰다
-        let area = m.work_area();
-        let below = area.position.y + area.size.height as i32 - bar_top;
-        let above = bar_top + bar - area.position.y;
-        below < full && above > below
-    });
-    let top = if up { bar_top + bar - new_height as i32 } else { bar_top };
+    let bar = (MINI_HEIGHT * scale).round() as i32;
+    let wanted = (height.clamp(MINI_HEIGHT, MINI_MAX_HEIGHT) * scale).round() as i32;
+    // 접힌 막대가 있어야 할 자리. 펼치느라 밀어 올렸으면 그만큼 아래다.
+    let home = position.y + *lifted;
 
-    let _ = window.set_size(PhysicalSize::new((MINI_WIDTH * scale).round() as u32, new_height));
-    let _ = window.set_position(PhysicalPosition::new(position.x, top));
-    if let Ok(mut direction) = app.state::<MiniDirection>().0.lock() {
-        *direction = up && new_height as i32 > bar;
+    // 항상 아래로 펼친다. 아래가 모자라면 목록을 그만큼 줄이고(안에서 스크롤),
+    // PR 서너 줄도 안 들어갈 만큼 좁을 때만 창을 모자란 만큼 위로 올린다. 접으면 제자리로 돌아간다.
+    let mut new_height = wanted;
+    let mut top = home;
+    if wanted > bar {
+        if let Some(monitor) = window.current_monitor().ok().flatten() {
+            // 작업표시줄을 뺀 영역 안에서 잰다
+            let area = monitor.work_area();
+            let bottom = area.position.y + area.size.height as i32;
+            let room = bottom - home;
+            let least = wanted.min(bar + (MINI_MIN_LIST * scale).round() as i32);
+            if room >= least {
+                new_height = wanted.min(room);
+            } else {
+                new_height = least;
+                top = (bottom - least).max(area.position.y);
+            }
+        }
     }
-    if up { "up" } else { "down" }
+    // 창을 옮기면 위치 저장이 따라 일어나므로, 올린 양을 먼저 적어 둔다
+    *lifted = home - top;
+    drop(lifted);
+
+    let _ = window.set_size(PhysicalSize::new((MINI_WIDTH * scale).round() as u32, new_height as u32));
+    let _ = window.set_position(PhysicalPosition::new(position.x, top));
 }
 
-/// 작은 창이 지금 위로 펼쳐져 있는지. 접을 때 막대의 위치를 되찾는 데 쓴다.
+/// 펼치느라 작은 창을 위로 올린 양(물리 픽셀). 접을 때 막대의 위치를 되찾는 데 쓴다.
 #[derive(Default)]
-struct MiniDirection(Mutex<bool>);
+struct MiniLift(Mutex<i32>);
 
 #[tauri::command]
 fn get_settings(app: AppHandle, engine: tauri::State<'_, Engine>) -> Result<Value, String> {
@@ -937,7 +943,7 @@ fn main() {
         .manage(Engine::new())
         .manage(LoginState::default())
         .manage(Mini::load())
-        .manage(MiniDirection::default())
+        .manage(MiniLift::default())
         .manage(Attention::default())
         .invoke_handler(tauri::generate_handler![
             get_snapshot,

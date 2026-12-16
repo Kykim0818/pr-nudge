@@ -232,7 +232,6 @@ input[type="checkbox"] { accent-color: var(--accent); vertical-align: -2px; }
 /* ---------------------------------------------------------------- 작은 창 */
 body.mini { background: var(--surface); overflow: hidden; }
 #wrap { display: flex; flex-direction: column; height: 100%; }
-#wrap.up { flex-direction: column-reverse; }
 #bar { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 8px 0 12px; flex: none; }
 #ring {
   width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 0; flex: none;
@@ -257,7 +256,6 @@ body.mini { background: var(--surface); overflow: hidden; }
   position: relative; flex: none; display: flex; align-items: stretch; gap: 8px; height: 26px; padding: 0 0 0 6px;
   border-top: 1px solid var(--line); background: var(--raised); color: var(--muted); font-size: 11.5px;
 }
-#wrap.up #strip { border-top: 0; border-bottom: 1px solid var(--line); }
 #mute {
   flex: none; align-self: center; display: flex; align-items: center; gap: 4px; height: 21px; margin: 0; padding: 0 6px; cursor: pointer;
   border: 0; border-radius: 6px; background: none; color: inherit; font-size: inherit; white-space: nowrap;

@@ -6,7 +6,6 @@ let expanded = false;
 let snap = null;
 // 글자 ✓는 가늘고 뾰족해서, 다른 아이콘과 같은 둥글고 굵은 선으로 그린다
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
-let up = false; // 화면 아래쪽에 있어서 위로 펼쳐지는지
 
 /** 로그인이 안 됐거나 저장소가 없어서 첫 설정이 필요한 상태인지. */
 const needsSetup = () => snap.needsLogin || (snap.repoCount === 0 && (snap.updated || snap.errors.length > 0));
@@ -126,24 +125,14 @@ function renderDetail() {
   detail.append(more);
 }
 
-/** 내용에 맞춰 창 높이를 바꾼다. 아래로 펼치고, 아래에 자리가 없을 때만 위로 펼친다. */
+/** 내용에 맞춰 창 높이를 바꾼다. 항상 아래로 펼치고, 화면 아래가 모자라면 목록 안에서 스크롤한다. */
 async function fit() {
-  const wrap = $('wrap');
-  wrap.classList.toggle('open', expanded);
-  // 펼쳤을 때의 높이를 미리 잰다. 접혀 있어도 이 높이로 어느 쪽으로 펼쳐질지 정해 화살표에 보여준다.
-  let full = BAR_HEIGHT;
-  if (snap && !needsSetup()) {
-    if (!expanded) renderDetail();
-    $('detail').hidden = false;
-    full = BAR_HEIGHT + $('detail').scrollHeight;
-  }
+  $('wrap').classList.toggle('open', expanded);
   $('detail').hidden = !expanded;
-  const height = expanded ? full : BAR_HEIGHT;
-  up = (await invoke('mini_resize', { height, expandedHeight: full })) === 'up';
-  // 위로 펼쳐지는 자리에서는 접혀 있을 때도 손잡이가 막대 위쪽에 온다
-  wrap.classList.toggle('up', up);
-  // 화살표는 누르면 움직일 방향을 가리킨다: 접혀 있으면 펼쳐질 쪽, 펼쳐져 있으면 접힐 쪽
-  $('toggle').classList.toggle('flip', up !== expanded);
+  const height = expanded ? BAR_HEIGHT + $('detail').scrollHeight : BAR_HEIGHT;
+  await invoke('mini_resize', { height });
+  // 화살표는 누르면 움직일 방향을 가리킨다: 접혀 있으면 아래, 펼쳐져 있으면 위
+  $('toggle').classList.toggle('flip', expanded);
   $('toggle').title = $('ring').title = expanded ? '접기' : '펼치기';
 }
 
@@ -176,8 +165,6 @@ $('hide').addEventListener('click', () => invoke('hide_bar'));
 $('to-dashboard').addEventListener('click', () => invoke('switch_mode', { mode: 'dashboard' }));
 $('on-top').addEventListener('change', () => invoke('set_always_on_top', { onTop: $('on-top').checked }));
 $('headline').parentElement.addEventListener('dblclick', toggle);
-// 막대를 끌어 옮기면 펼쳐질 방향이 바뀔 수 있다
-$('bar').addEventListener('mouseenter', () => { if (!expanded) fit(); });
 
 $('wrap').addEventListener('mouseenter', acknowledge);
 $('wrap').addEventListener('pointerdown', acknowledge);
