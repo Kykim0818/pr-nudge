@@ -69,7 +69,7 @@ button.icon, span.icon {
 }
 button.icon:hover { background: var(--raised); color: var(--text); }
 button.icon.on { color: var(--accent); background: var(--blue-bg); }
-button.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+button.icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 button.link { height: auto; border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; }
 
 /* ---------------------------------------------------------------- 배지 */
@@ -230,7 +230,7 @@ input[type="checkbox"] { accent-color: var(--accent); vertical-align: -2px; }
 body.mini { background: var(--surface); overflow: hidden; }
 #wrap { display: flex; flex-direction: column; height: 100%; }
 #wrap.up { flex-direction: column-reverse; }
-#bar { display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 8px 0 12px; flex: none; }
+#bar { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 8px 0 12px; flex: none; }
 #ring {
   width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 0; flex: none;
   font-size: 16px; font-weight: 700; background: var(--green-bg); color: var(--green);
@@ -242,7 +242,12 @@ body.mini { background: var(--surface); overflow: hidden; }
 #headline { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bar button.icon { width: 26px; height: 26px; }
-#toggle svg { transition: transform .15s; }
+#toggle {
+  flex: none; display: grid; place-items: center; width: 100%; height: 12px; padding: 0;
+  border: 0; border-radius: 0; background: none; color: var(--muted);
+}
+#toggle:hover { background: var(--raised); color: var(--text); }
+#toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
 #toggle.flip svg { transform: rotate(180deg); }
 /* 새 소식: 확인할 때까지 호박색으로 천천히 숨 쉬듯 깜빡인다. 경고의 빨강은 쓰지 않는다. */
 @keyframes attn-ring {
@@ -254,14 +259,14 @@ body.mini { background: var(--surface); overflow: hidden; }
   50% { background-color: rgba(245, 158, 11, .2); }
 }
 #wrap.attn #ring { outline: 2px solid #f59e0b; outline-offset: 1px; animation: attn-ring 1.6s ease-out infinite; }
-#wrap.attn #bar { animation: attn-bar 1.6s ease-in-out infinite; }
+#wrap.attn #bar, #wrap.attn #toggle { animation: attn-bar 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   #wrap.attn #ring { animation: none; }
-  #wrap.attn #bar { animation: none; background-color: rgba(245, 158, 11, .2); }
+  #wrap.attn #bar, #wrap.attn #toggle { animation: none; background-color: rgba(245, 158, 11, .2); }
 }
 /* 항상 위 스위치: 핀 그림과 켜짐/꺼짐이 보이는 손잡이 */
 .switch { display: inline-flex; align-items: center; gap: 4px; flex: none; cursor: pointer; color: var(--muted); }
-.switch svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.switch svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .switch .track { position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--line); transition: background .15s; }
 .switch .track::after {

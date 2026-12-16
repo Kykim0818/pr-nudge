@@ -11,7 +11,7 @@ function el(tag, className, text) {
   return node;
 }
 
-const BELL_OFF = '<svg viewBox="0 0 16 16"><path d="M6.5 13.5h3M4 11h8l-1-1.5V7a3 3 0 0 0-.4-1.5M9.3 4.3A3 3 0 0 0 5 7v2.5L4 11M2 2l12 12"/></svg>';
+const BELL_OFF = '<svg viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.590 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.010A6 6 0 0 1 18 8c0 2.687.770 4.653 1.707 6.050"/></svg>';
 
 /** PR 상태를 나타내는 배지들. 가장 중요한 것 하나가 앞에 온다. */
 function badgesFor(pr) {

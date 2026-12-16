@@ -1,7 +1,7 @@
 // 막대 모드. 접혀 있을 때는 내 상태를 한 줄로, 펼치면 내가 볼 PR을 보여준다.
 // invoke, listen, $, el, prRow는 common.js에 있다.
 
-const BAR_HEIGHT = 60;
+const BAR_HEIGHT = 68; // 막대 56 + 손잡이 12
 let expanded = false;
 let snap = null;
 let up = false; // 화면 아래쪽에 있어서 위로 펼쳐지는지
@@ -106,11 +106,10 @@ async function fit() {
     full = BAR_HEIGHT + $('detail').scrollHeight + 1;
   }
   $('detail').hidden = !expanded;
-  // 펼칠 때는 창이 커지기 전에 방향을 맞춰 두어야 막대가 한 번 튀지 않는다. 접을 때는 창이 줄어든 뒤에 푼다.
-  if (expanded) wrap.classList.toggle('up', up);
   const height = expanded ? full : BAR_HEIGHT;
   up = (await invoke('mini_resize', { height, expandedHeight: full })) === 'up';
-  wrap.classList.toggle('up', expanded && up);
+  // 위로 펼쳐지는 자리에서는 접혀 있을 때도 손잡이가 막대 위쪽에 온다
+  wrap.classList.toggle('up', up);
   // 화살표는 누르면 움직일 방향을 가리킨다: 접혀 있으면 펼쳐질 쪽, 펼쳐져 있으면 접힐 쪽
   $('toggle').classList.toggle('flip', up !== expanded);
   $('toggle').title = $('ring').title = expanded ? '접기' : '펼치기';
