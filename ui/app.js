@@ -391,7 +391,7 @@ $('repo-input').addEventListener('keydown', (e) => {
 function renderAccount(data) {
   $('account').textContent = data.needsLogin
     ? '로그인이 필요합니다'
-    : `${data.login ?? '확인 중'} · ${data.auth === 'app' ? 'pr-nudge 앱으로 로그인됨' : 'GitHub CLI로 로그인됨'}`;
+    : `${data.login ?? '확인 중'} · ${data.auth === 'app' ? 'PR Nudge 앱으로 로그인됨' : 'GitHub CLI로 로그인됨'}`;
   $('logout').hidden = data.needsLogin;
   $('login-open').hidden = !data.needsLogin;
   $('app-permissions').hidden = data.auth !== 'app';

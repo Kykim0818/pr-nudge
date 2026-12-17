@@ -188,7 +188,7 @@ pub fn start_gh_install() -> bool {
         let has_winget = hidden("winget").arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
         has_winget
             && hidden("cmd")
-                .args(["/c", "start", "pr-nudge", "cmd", "/k", "winget install --id GitHub.cli -e --source winget"])
+                .args(["/c", "start", "PR Nudge", "cmd", "/k", "winget install --id GitHub.cli -e --source winget"])
                 .spawn()
                 .is_ok()
     } else if cfg!(target_os = "macos") {

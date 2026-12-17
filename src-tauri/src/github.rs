@@ -14,7 +14,7 @@ const API: &str = "https://api.github.com";
 /// GitHub는 권한이 없는 비공개 저장소를 "없는 저장소"로 응답한다.
 pub const NO_ACCESS: &str = "저장소를 찾을 수 없거나 접근 권한이 없습니다.";
 /// 앱 로그인에서 같은 응답이 오면 조직이 OAuth 앱을 제한하고 있을 가능성이 크다.
-pub const NO_ACCESS_APP: &str = "저장소가 보이지 않습니다. 주소가 맞다면, 조직이 pr-nudge 앱을 아직 승인하지 않은 것입니다.";
+pub const NO_ACCESS_APP: &str = "저장소가 보이지 않습니다. 주소가 맞다면, 조직이 PR Nudge 앱을 아직 승인하지 않은 것입니다.";
 
 const REPO_QUERY: &str = r#"
 query($owner:String!, $name:String!) {

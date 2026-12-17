@@ -106,6 +106,10 @@ pub struct Raw {
     pub show_bar_on_news: bool,
     /// "system"(OS를 따름), "light", "dark"
     pub theme: String,
+    /// 컴퓨터를 켤 때 자동으로 시작할지. 설정 화면에서 한 번도 정하지 않았으면 없다.
+    /// OS에 등록한 것과 따로 적어 두는 이유: 설치 파일로 새 버전을 올리면 OS 쪽 등록이 지워진다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub autostart: Option<bool>,
 }
 
 impl Default for Raw {
@@ -123,6 +127,7 @@ impl Default for Raw {
             notify_bots: false,
             show_bar_on_news: true,
             theme: "system".into(),
+            autostart: None,
         }
     }
 }

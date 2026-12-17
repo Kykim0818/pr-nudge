@@ -1,4 +1,4 @@
-// pr-nudge: 관심 저장소의 PR 상태를 트레이에서 보여주고, 내 리뷰를 기다리는 PR을 계속 알려준다.
+// PR Nudge: 연결된 저장소의 PR 상태를 트레이에서 보여주고, 내 리뷰를 기다리는 PR을 계속 알려준다.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod auth;
@@ -321,7 +321,7 @@ fn open_mini(app: &AppHandle, quiet: bool) {
         }
         let saved = app.state::<Mini>().get();
         let Ok(window) = WebviewWindowBuilder::new(&app, MINI, WebviewUrl::App("mini.html".into()))
-            .title("pr-nudge")
+            .title("PR Nudge")
             .inner_size(MINI_WIDTH, MINI_HEIGHT)
             .decorations(false)
             .resizable(false)
@@ -390,7 +390,7 @@ fn show_window(app: &AppHandle, view: View) {
             return;
         }
         let _ = WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::App(page.into()))
-            .title("pr-nudge")
+            .title("PR Nudge")
             .inner_size(1080.0, 640.0)
             .min_inner_size(640.0, 320.0)
             .build();
@@ -409,7 +409,7 @@ fn show_settings(app: &AppHandle) {
             return;
         }
         let _ = WebviewWindowBuilder::new(&app, SETTINGS, WebviewUrl::App("index.html#settings".into()))
-            .title("pr-nudge 설정")
+            .title("PR Nudge 설정")
             .inner_size(780.0, 700.0)
             .min_inner_size(560.0, 360.0)
             .build();
@@ -459,7 +459,7 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     let state = app.state::<Mini>().get();
     menu.append(&MenuItem::with_id(app, "open", "열기", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "overview", "전체 보기", true, None::<&str>)?)?;
-    menu.append(&CheckMenuItem::with_id(app, "on-top", "막대를 항상 위에", true, state.on_top, None::<&str>)?)?;
+    menu.append(&CheckMenuItem::with_id(app, "on-top", "항상 다른 창 위에", true, state.on_top, None::<&str>)?)?;
     match mute_label(&app.state::<Engine>()) {
         Some(label) => menu.append(&MenuItem::with_id(app, "unmute", format!("알림 다시 켜기 ({label})"), true, None::<&str>)?)?,
         None => {
@@ -487,9 +487,9 @@ fn update_tray(app: &AppHandle) {
         let _ = tray.set_icon(normal_icon(app));
     }
     let tip = match snapshot.updated {
-        _ if snapshot.needs_login => "pr-nudge · 로그인 필요".to_string(),
-        Some(_) => format!("pr-nudge · 확인할 PR {count} · 기다리는 PR {}", snapshot.waiting_count()),
-        None => "pr-nudge · 불러오는 중".to_string(),
+        _ if snapshot.needs_login => "PR Nudge · 로그인 필요".to_string(),
+        Some(_) => format!("PR Nudge · 확인할 PR {count} · 기다리는 PR {}", snapshot.waiting_count()),
+        None => "PR Nudge · 불러오는 중".to_string(),
     };
     let _ = tray.set_tooltip(Some(tip));
     if let Ok(menu) = build_menu(app, &snapshot) {
@@ -937,7 +937,8 @@ fn get_settings(app: AppHandle, engine: tauri::State<'_, Engine>) -> Result<Valu
 }
 
 #[tauri::command]
-fn save_settings(app: AppHandle, engine: tauri::State<'_, Engine>, config: config::Raw, autostart: bool) -> Result<(), String> {
+fn save_settings(app: AppHandle, engine: tauri::State<'_, Engine>, mut config: config::Raw, autostart: bool) -> Result<(), String> {
+    config.autostart = Some(autostart);
     config::save_raw(config)?;
     let auto = app.autolaunch();
     if auto.is_enabled().unwrap_or(false) != autostart {
@@ -1064,7 +1065,7 @@ fn main() {
             let menu = build_menu(&handle, &Snapshot::default())?;
             TrayIconBuilder::with_id(TRAY_ID)
                 .icon(Image::from_bytes(ICON_OK)?)
-                .tooltip("pr-nudge · 불러오는 중")
+                .tooltip("PR Nudge · 불러오는 중")
                 .menu(&menu)
                 // Windows는 왼쪽 클릭으로 창을 여닫고, macOS는 관례대로 메뉴를 연다
                 .show_menu_on_left_click(cfg!(target_os = "macos"))
@@ -1083,9 +1084,11 @@ fn main() {
 
             app.state::<Engine>().start(Arc::new(AppSink { app: handle.clone() }));
 
-            // 이전 버전이 등록한 자동 실행에는 자동 실행 표시가 없다. 켜져 있으면 새 형식으로 다시 등록한다.
+            // 설치 파일로 새 버전을 올리면 제거 단계가 OS의 자동 실행 등록을 지운다. 설정에 적어 둔 선택대로 다시 등록한다.
+            // 선택을 적어 둔 적이 없으면(이전 버전의 설정) 지금 등록돼 있는지를 따른다.
             let auto = app.autolaunch();
-            if auto.is_enabled().unwrap_or(false) {
+            let wanted = config::load_raw().ok().and_then(|c| c.autostart);
+            if wanted.unwrap_or_else(|| auto.is_enabled().unwrap_or(false)) {
                 let _ = auto.enable();
             }
 
@@ -1102,7 +1105,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("pr-nudge를 시작하지 못했습니다");
+        .expect("PR Nudge를 시작하지 못했습니다");
 
     app.run(|_app, event| {
         // 창을 모두 닫아도 트레이에서 계속 돈다. 종료는 트레이 메뉴에서만 한다.
