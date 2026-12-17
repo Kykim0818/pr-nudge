@@ -1,4 +1,4 @@
-/* 색은 GitHub의 Primer 팔레트(@primer/primitives 7.15.5)를 따른다. 괄호 안은 Primer에서의 이름. */
+/* 밝은 쪽 색은 GitHub의 Primer 팔레트(@primer/primitives 7.15.5)를 따른다. 괄호 안은 Primer에서의 이름. */
 :root {
   color-scheme: light;
   --bg: #f6f8fa;        /* canvas.inset */
@@ -25,26 +25,31 @@
 /* 어느 쪽을 쓸지는 common.js가 설정(시스템/밝게/어둡게)을 보고 data-theme으로 정한다 */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #010409;
-  --surface: #0d1117;
-  --raised: #161b22;
-  --text: #e6edf3;
-  --muted: #848d97;
-  --line: #30363d;
+  /* 어두운 쪽은 Primer 그대로가 아니다. 다른 창 위에 떠 있는 작은 막대라서
+     색 기 없는 회색 바탕(VS Code Dark Modern과 같은 계열)을 쓰고, 배지는 알약이 보이게 더 진하게 섞는다. */
+  --bg: #17181a;
+  --surface: #1f2023;
+  --raised: #18191b;    /* 덜 중요한 면은 밝은 테마처럼 더 어둡게 */
+  --text: #d6d9de;
+  --muted: #9499a1;
+  --line: #2e3034;
   --accent: #1f6feb;
   --accent-text: #ffffff;
-  --hover: #21262d;         /* btn.bg */
-  --hover-raised: #30363d;  /* btn.hoverBg */
+  --hover: #2b2d32;
+  --hover-raised: #25272b;
 
-  --red-bg: rgba(248, 81, 73, .1);     --red: #f85149;
-  --amber-bg: rgba(187, 128, 9, .15);  --amber: #d29922;
-  --green-bg: rgba(46, 160, 67, .15);  --green: #3fb950;
-  --blue-bg: rgba(56, 139, 253, .1);   --blue: #2f81f7;
-  --gray-bg: rgba(110, 118, 129, .4);  --gray: #848d97;
+  --red-bg: rgba(248, 81, 73, .22);     --red: #ff8a80;
+  --amber-bg: rgba(227, 179, 65, .2);   --amber: #ecc45a;
+  --green-bg: rgba(46, 160, 67, .26);   --green: #63d873;
+  --blue-bg: rgba(56, 139, 253, .26);   --blue: #7cbcff;
+  --gray-bg: rgba(140, 148, 158, .22);  --gray: #b3bac3;
 
-  --dot-red: #f85149;  --dot-amber: #d29922;  --dot-green: #3fb950;  --dot-blue: #2f81f7;
-  --attn: 210, 153, 34;
+  --dot-red: #f85149;  --dot-amber: #e3b341;  --dot-green: #3fb950;  --dot-blue: #2f81f7;
+  --attn: 227, 179, 65;
 }
+/* 어두운 바탕의 밝은 글자는 같은 굵기라도 더 두껍게 보여서 한 단계 낮춘다 */
+:root[data-theme="dark"] #headline { font-weight: 600; }
+:root[data-theme="dark"] .pr.needs-me .title { font-weight: 500; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

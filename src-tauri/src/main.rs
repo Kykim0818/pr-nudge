@@ -289,7 +289,7 @@ fn paint_mini_background(window: &tauri::WebviewWindow, choice: &str) {
         Some(theme) => theme == tauri::Theme::Dark,
         None => window.theme().is_ok_and(|t| t == tauri::Theme::Dark),
     };
-    let surface = if dark { tauri::window::Color(0x0d, 0x11, 0x17, 255) } else { tauri::window::Color(255, 255, 255, 255) };
+    let surface = if dark { tauri::window::Color(0x1f, 0x20, 0x23, 255) } else { tauri::window::Color(255, 255, 255, 255) };
     let _ = window.set_background_color(Some(surface));
 }
 
