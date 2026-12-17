@@ -7,15 +7,15 @@ let view = location.hash === '#settings' ? 'settings' : location.hash === '#setu
 // ---------------------------------------------------------------- PR 목록
 
 const GROUPS = [
-  '내 리뷰가 필요함',
+  '리뷰할 PR',
   '내 PR',
-  '리뷰어를 기다리는 중',
-  '작성자가 조치할 차례',
+  '리뷰 기다리는 PR',
+  '작성자가 고칠 PR',
   '머지 가능',
   'Draft',
 ];
 
-// "내 것"은 내가 작성했거나 리뷰에 관여한 PR만, "전체"는 감시 중인 저장소의 모든 PR
+// "나와 관련"은 내가 작성했거나 리뷰에 관여한 PR만, "전체"는 연결된 저장소의 모든 PR
 let scope = localStorage.getItem('scope') === 'all' ? 'all' : 'mine';
 
 function stat(label, count, tone) {
@@ -37,7 +37,7 @@ function renderStats(snap) {
   }
   stats.append(stat('확인할 PR', snap.todoCount, snap.todoCount === 0 ? 'green' : 'amber'));
   stats.append(stat('기다리는 PR', snap.waitingCount, 'plain'));
-  $('stat-note').textContent = `열린 PR ${snap.prCount} · ${snap.updated} 갱신`;
+  $('stat-note').textContent = `열린 PR ${snap.prCount} · ${snap.updated} 확인`;
 }
 
 function render(snap) {
@@ -68,13 +68,13 @@ function render(snap) {
   $('empty').hidden = snap.needsLogin || prs.length > 0 || !snap.updated;
   $('empty-add').hidden = !noRepos;
   $('empty-text').textContent = noRepos
-    ? '감시할 저장소가 없습니다. 저장소를 하나 이상 추가해야 PR을 보여주고 알릴 수 있습니다.'
+    ? '연결된 저장소가 없습니다. 하나 이상 연결해야 PR을 보여 주고 알릴 수 있습니다.'
     : hiddenCount > 0
-      ? `나와 관련된 PR이 없습니다. "전체"를 누르면 다른 PR ${hiddenCount}건을 볼 수 있습니다.`
+      ? `나와 관련된 PR이 없습니다. 다른 PR ${hiddenCount}건은 "전체"에서 볼 수 있습니다.`
       : '열린 PR이 없습니다.';
 
   // 저장소가 없다는 것은 위의 빈 화면이 이미 말하고 있다
-  const errors = snap.needsLogin ? [] : snap.errors.filter((e) => !(noRepos && e.startsWith('감시할 저장소가 없습니다')));
+  const errors = snap.needsLogin ? [] : snap.errors.filter((e) => !(noRepos && e.startsWith('연결된 저장소가 없습니다')));
   $('banner').hidden = errors.length === 0;
   $('banner-text').textContent = errors.join('\n');
   $('org-help').hidden = !snap.needsOrgApproval;
@@ -83,9 +83,9 @@ function render(snap) {
   footer.replaceChildren();
   if (!snap.needsLogin && snap.updated) {
     if (snap.load.length === 0) {
-      footer.append('대기 중인 리뷰 요청 없음');
+      footer.append('기다리는 리뷰 요청이 없습니다');
     } else {
-      footer.append('리뷰를 쥐고 있는 사람');
+      footer.append('리뷰 대기 중인 사람');
       for (const l of snap.load.slice(0, 8)) footer.append(el('span', 'badge', `${l.name} ${l.count}`));
     }
   }
@@ -98,7 +98,7 @@ async function load() {
 }
 
 $('refresh').addEventListener('click', () => {
-  $('stat-note').textContent = '갱신 중…';
+  $('stat-note').textContent = '확인 중…';
   invoke('refresh');
 });
 $('scope').addEventListener('click', (e) => {
@@ -199,7 +199,7 @@ listen('login-result', (e) => {
   if (!loginPending) return;
   setLoginPending(false);
   if (e.payload.ok) {
-    $('stat-note').textContent = '로그인됨. 불러오는 중…';
+    $('stat-note').textContent = '로그인했습니다. 불러오는 중…';
   } else {
     showLoginError(e.payload.message);
     refreshLoginStatus();
@@ -313,15 +313,15 @@ function renderWatched() {
   $('setup-need').hidden = config.repos.length > 0;
   if (config.repos.length === 0) {
     box.append(view === 'setup'
-      ? el('span', 'muted', '아직 추가한 저장소가 없습니다. 아래에서 골라 추가하세요.')
-      : el('span', 'warn-text', '감시할 저장소가 없습니다. 하나 이상 추가해야 PR을 보여주고 알릴 수 있습니다.'));
+      ? el('span', 'muted', '아직 연결한 저장소가 없습니다. 아래에서 골라 연결하세요.')
+      : el('span', 'warn-text', '연결된 저장소가 없습니다. 하나 이상 연결해야 PR을 보여 주고 알릴 수 있습니다.'));
     return;
   }
   for (const name of config.repos) {
     const chip = el('span', 'chip', name);
     const remove = el('button', '', '×');
     remove.type = 'button';
-    remove.title = '감시 목록에서 빼기';
+    remove.title = '연결 끊기';
     remove.addEventListener('click', () => removeRepo(name));
     chip.append(remove);
     box.append(chip);
@@ -332,7 +332,7 @@ function repoItem(name, note, added) {
   const item = el('div', 'repo-item' + (added ? ' added' : ''));
   item.append(el('span', 'name', name));
   if (note) item.append(el('span', 'badge plain', note));
-  item.append(el('span', 'state', added ? '✓ 감시 중' : '추가'));
+  item.append(el('span', 'state', added ? '✓ 연결됨' : '연결'));
   if (!added) item.addEventListener('click', () => addRepo(name));
   return item;
 }
@@ -347,7 +347,7 @@ function renderRepoResults() {
 
   const matches = (accessible ?? []).filter((r) => words.every((w) => r.name.toLowerCase().includes(w)));
   if (typed && !matches.some((r) => r.name.toLowerCase() === typed.toLowerCase())) {
-    box.append(repoItem(typed, '직접 입력', isWatched(typed)));
+    box.append(repoItem(typed, '입력한 주소', isWatched(typed)));
   }
   for (const repo of matches.slice(0, 50)) {
     box.append(repoItem(repo.name, repo.private ? '비공개' : '', isWatched(repo.name)));
@@ -356,7 +356,7 @@ function renderRepoResults() {
   let note = '';
   if (accessible === null) note = accessibleError || '접근할 수 있는 저장소를 불러오는 중…';
   else if (matches.length > 50) note = `${matches.length - 50}개 더 있습니다. 검색어로 좁혀 보세요.`;
-  else if (box.children.length === 0) note = text ? '일치하는 저장소가 없습니다. owner/name 형태로 적으면 직접 추가할 수 있습니다.' : '접근할 수 있는 저장소가 없습니다.';
+  else if (box.children.length === 0) note = text ? '찾는 저장소가 없습니다. owner/name 형식으로 적으면 직접 연결할 수 있습니다.' : '접근할 수 있는 저장소가 없습니다.';
   if (note) box.append(el('div', 'repo-note', note));
 }
 
@@ -370,7 +370,7 @@ async function loadAccessible() {
   try {
     accessible = await invoke('list_repos');
   } catch (message) {
-    accessibleError = `저장소 목록을 불러오지 못했습니다: ${message}. 주소를 직접 적어 추가할 수는 있습니다.`;
+    accessibleError = `저장소 목록을 불러오지 못했습니다: ${message}. 주소를 직접 적어 연결할 수는 있습니다.`;
   }
   loadingAccessible = false;
   renderRepoResults();
@@ -390,8 +390,8 @@ $('repo-input').addEventListener('keydown', (e) => {
 
 function renderAccount(data) {
   $('account').textContent = data.needsLogin
-    ? '로그인되지 않음'
-    : `${data.login ?? '확인 중'} · ${data.auth === 'app' ? 'pr-nudge 앱으로 로그인' : 'GitHub CLI로 로그인'}`;
+    ? '로그인이 필요합니다'
+    : `${data.login ?? '확인 중'} · ${data.auth === 'app' ? 'pr-nudge 앱으로 로그인됨' : 'GitHub CLI로 로그인됨'}`;
   $('logout').hidden = data.needsLogin;
   $('login-open').hidden = !data.needsLogin;
   $('app-permissions').hidden = data.auth !== 'app';

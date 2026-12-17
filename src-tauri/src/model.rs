@@ -160,7 +160,7 @@ pub fn classify(pr: &mut PullRequest, me: &str, my_teams: &HashSet<String>, cfg:
         };
     } else if !problems.is_empty() {
         pr.turn = Turn::AuthorAction;
-        status = "작성자 조치 필요".to_string();
+        status = "작성자 수정 필요".to_string();
     } else if !pr.pending.is_empty() {
         pr.turn = Turn::WaitingReviewer;
         let names: Vec<&str> = pr.pending.iter().map(|p| p.name.as_str()).collect();
@@ -189,7 +189,7 @@ pub fn classify(pr: &mut PullRequest, me: &str, my_teams: &HashSet<String>, cfg:
     let limit = if pr.is_draft { cfg.draft_stale_days } else { cfg.stale_days };
     pr.stale = (now - pr.updated_at).num_days() >= limit;
     if pr.stale {
-        status.push_str(&format!(" · {} 방치", age(now - pr.updated_at)));
+        status.push_str(&format!(" · {} 변화 없음", age(now - pr.updated_at)));
     }
     pr.status = status;
 
@@ -465,6 +465,6 @@ mod tests {
         let mut p = pr("alice");
         p.updated_at = Utc::now() - Duration::days(6);
         run(&mut p, &[]);
-        assert!(p.stale && p.status.contains("방치"));
+        assert!(p.stale && p.status.contains("변화 없음"));
     }
 }

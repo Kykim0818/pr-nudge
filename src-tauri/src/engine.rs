@@ -344,7 +344,7 @@ impl Worker {
         let mut fetched: HashSet<String> = HashSet::new();
 
         if cfg.repos.is_empty() {
-            snap.errors.push("감시할 저장소가 없습니다. 설정에서 저장소를 추가하세요.".into());
+            snap.errors.push("연결된 저장소가 없습니다. 설정에서 저장소를 연결하세요.".into());
         }
         for bad in &cfg.bad_repos {
             snap.errors.push(format!("저장소 주소를 해석하지 못했습니다: {bad}"));

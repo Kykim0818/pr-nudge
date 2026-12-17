@@ -221,7 +221,7 @@ fn set_on_top(app: &AppHandle, on_top: bool) {
     refresh_tray(app);
 }
 
-/// 로그인이 안 됐거나 감시할 저장소가 없으면 앱이 할 수 있는 일이 없다.
+/// 로그인이 안 됐거나 연결된 저장소가 없으면 앱이 할 수 있는 일이 없다.
 fn setup_needed() -> bool {
     auth::current().is_none() || config::load_raw().map(|c| c.repos.is_empty()).unwrap_or(true)
 }
@@ -369,7 +369,7 @@ fn open_mini(app: &AppHandle, quiet: bool) {
 /// 큰 창에 처음 보여줄 화면.
 #[derive(Clone, Copy, PartialEq)]
 enum View {
-    /// 전체 보기: 지켜보는 저장소의 열린 PR 전부
+    /// 전체 보기: 연결된 저장소의 열린 PR 전부
     Overview,
     /// 첫 설정 흐름: 로그인하고 저장소를 하나 이상 고른다
     Setup,

@@ -15,7 +15,7 @@
     <span id="stat-note" class="muted">불러오는 중…</span>
     <span class="spacer"></span>
     <div class="seg" id="scope">
-      <button type="button" data-scope="mine">내 것</button>
+      <button type="button" data-scope="mine">나와 관련</button>
       <button type="button" data-scope="all">전체</button>
     </div>
     <button id="refresh" type="button" class="icon" title="새로고침">
@@ -39,7 +39,7 @@
       <div id="login-idle">
         <p id="login-checking" class="muted">확인 중…</p>
         <div id="login-gh" hidden>
-          <p>버튼을 누르면 브라우저에서 GitHub 승인 페이지가 열립니다. 화면에 나오는 코드를 입력하고 승인하면 끝납니다.</p>
+          <p>버튼을 누르면 브라우저에서 GitHub 승인 페이지가 열립니다. 화면에 나오는 코드를 입력하고 승인하면 로그인됩니다.</p>
           <button id="login-gh-start" type="button" class="primary">GitHub로 로그인</button>
         </div>
         <div id="login-install" hidden>
@@ -58,7 +58,7 @@
           <code id="login-code"></code>
           <button id="login-copy" type="button">코드 복사</button>
         </div>
-        <p class="muted">페이지가 열리지 않았다면 <span id="login-uri"></span> 로 직접 접속하세요. 승인하면 이 화면이 자동으로 바뀝니다.</p>
+        <p class="muted">페이지가 안 열리면 <span id="login-uri"></span> 주소를 직접 여세요. 승인하면 이 화면이 자동으로 바뀝니다.</p>
         <button id="login-cancel" type="button">취소</button>
       </div>
       <p id="login-error" class="error-text" hidden></p>
@@ -67,7 +67,7 @@
     <div id="list"></div>
     <div id="empty" hidden>
       <p id="empty-text"></p>
-      <button id="empty-add" type="button" class="primary" hidden>저장소 추가</button>
+      <button id="empty-add" type="button" class="primary" hidden>저장소 연결</button>
     </div>
   </main>
   <footer id="footer"></footer>
@@ -85,14 +85,14 @@
       <div id="setup-login"></div>
       <div id="setup-repos" class="panel" hidden>
         <p id="setup-account" class="ok-text"></p>
-        <h2>PR을 지켜볼 저장소를 고르세요</h2>
-        <p class="muted">하나 이상 추가해야 시작할 수 있습니다. 나중에 설정에서 바꿀 수 있습니다.</p>
+        <h2>연결할 저장소를 고르세요</h2>
+        <p class="muted">하나 이상 연결해야 시작할 수 있습니다. 나중에 설정에서 바꿀 수 있습니다.</p>
         <div id="setup-picker"></div>
         <label class="check"><input id="setup-autostart" type="checkbox" checked> 컴퓨터를 켜면 자동으로 시작</label>
         <p id="setup-error" class="error-text" hidden></p>
         <div class="row">
           <button id="setup-done" type="button" class="primary" disabled>시작하기</button>
-          <span id="setup-need" class="muted">저장소를 하나 이상 추가하세요.</span>
+          <span id="setup-need" class="muted">저장소를 하나 이상 연결하세요.</span>
         </div>
         <p class="hint">시작하면 화면 구석에 작은 막대가 뜨고, 내가 확인할 PR 수를 계속 보여줍니다. 막대의 전체 보기 버튼으로 모든 PR을 큰 창에서 볼 수 있습니다.</p>
         <p class="hint">새 소식이 오면 막대와 트레이 아이콘이 깜빡입니다. 트레이 아이콘이 작업표시줄의 ^ 안에 숨어 있으면 밖으로 끌어내 두세요.</p>
@@ -129,7 +129,7 @@
     </section>
 
     <section>
-      <h3>감시할 저장소</h3>
+      <h3>연결된 저장소</h3>
       <div id="repo-picker">
         <div id="watched"></div>
         <input id="repo-input" type="text" placeholder="저장소 검색, 또는 주소 붙여넣기 (owner/name, https://github.com/owner/name)" spellcheck="false">
@@ -140,29 +140,29 @@
     <section>
       <h3>알림</h3>
       <div class="grid">
-        <label for="remind">리뷰 요청 반복 알림</label>
+        <label for="remind">리뷰 요청 다시 알림</label>
         <span><input id="remind" type="number" min="5" step="5"> 분마다</span>
-        <label>알림을 띄울 요일</label>
+        <label>알림 요일</label>
         <span id="days"></span>
-        <label for="work-start">알림을 띄울 시간</label>
+        <label for="work-start">알림 시간</label>
         <span><input id="work-start" type="time"> ~ <input id="work-end" type="time"></span>
         <label for="notify-bots">봇이 만든 PR</label>
-        <span><label><input id="notify-bots" type="checkbox"> 리뷰 요청을 알림</label></span>
+        <span><label><input id="notify-bots" type="checkbox"> 리뷰 요청도 알리기</label></span>
         <label for="show-bar">숨겨 둔 막대</label>
         <span><label><input id="show-bar" type="checkbox"> 알림이 오면 다시 띄우기</label></span>
       </div>
-      <p class="hint">알림 시간 밖에 생긴 소식은 다음 알림 시간에 한 번에 전달됩니다.</p>
+      <p class="hint">알림 시간이 아닐 때 생긴 소식은 다음 알림 시간에 모아서 알려 드립니다.</p>
     </section>
 
     <section>
-      <h3>표시</h3>
+      <h3>PR 상태</h3>
       <div class="grid">
-        <label for="stale">방치로 표시</label>
-        <span><input id="stale" type="number" min="1"> 일 이상 움직임 없음</span>
-        <label for="draft-stale">Draft를 방치로 표시</label>
-        <span><input id="draft-stale" type="number" min="1"> 일 이상 움직임 없음</span>
-        <label for="refresh-min">전체 상태 갱신</label>
-        <span><input id="refresh-min" type="number" min="1"> 분마다 (변화가 감지되면 즉시)</span>
+        <label for="stale">오래된 PR로 표시</label>
+        <span><input id="stale" type="number" min="1"> 일 넘게 변화가 없으면</span>
+        <label for="draft-stale">Draft는</label>
+        <span><input id="draft-stale" type="number" min="1"> 일 넘게 변화가 없으면</span>
+        <label for="refresh-min">전체 다시 확인</label>
+        <span><input id="refresh-min" type="number" min="1"> 분마다 (바뀐 것이 있으면 바로)</span>
       </div>
     </section>
 
@@ -170,11 +170,11 @@
       <h3>기타</h3>
       <div class="grid">
         <label for="autostart">자동 실행</label>
-        <span><label><input id="autostart" type="checkbox"> 컴퓨터에 로그인하면 pr-nudge 시작</label></span>
+        <span><label><input id="autostart" type="checkbox"> 컴퓨터를 켜면 자동으로 시작</label></span>
         <label for="theme">테마</label>
-        <span><select id="theme"><option value="system">시스템 따라가기</option><option value="light">밝게</option><option value="dark">어둡게</option></select></span>
-        <label for="on-top-setting">막대</label>
-        <span><label><input id="on-top-setting" type="checkbox"> 다른 창보다 항상 위에 두기</label></span>
+        <span><select id="theme"><option value="system">시스템 설정과 같게</option><option value="light">밝게</option><option value="dark">어둡게</option></select></span>
+        <label for="on-top-setting">막대 위치</label>
+        <span><label><input id="on-top-setting" type="checkbox"> 항상 다른 창 위에</label></span>
         <label>설정 파일</label>
         <span><span id="config-path" class="muted"></span> <button id="open-config" type="button">파일 열기</button></span>
       </div>

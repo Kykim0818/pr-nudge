@@ -54,7 +54,7 @@ function badgesFor(pr) {
   if (pr.todoReason === '댓글') list.unshift({ text: '새 댓글', tone: 'amber', title: '내가 마지막으로 움직인 뒤에 달린 댓글이 있습니다' });
   if (pr.ciFailed) add('CI 실패', 'red');
   if (pr.conflict) add('충돌', 'red');
-  if (pr.stale && pr.turn !== 'needsMe') add('방치', 'plain', pr.status);
+  if (pr.stale && pr.turn !== 'needsMe') add('오래됨', 'plain', pr.status);
   return list;
 }
 
