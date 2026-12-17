@@ -1,44 +1,49 @@
+/* 색은 GitHub의 Primer 팔레트(@primer/primitives 7.15.5)를 따른다. 괄호 안은 Primer에서의 이름. */
 :root {
   color-scheme: light;
-  --bg: #f5f6f8;
-  --surface: #ffffff;
-  --raised: #f0f1f4;
-  --text: #17191c;
-  --muted: #6b7280;
-  --line: #e4e6ea;
-  --accent: #4f46e5;
+  --bg: #f6f8fa;        /* canvas.inset */
+  --surface: #ffffff;   /* canvas.default */
+  --raised: #f6f8fa;    /* canvas.subtle */
+  --text: #1f2328;      /* fg.default */
+  --muted: #656d76;     /* fg.muted */
+  --line: #d0d7de;      /* border.default */
+  --accent: #0969da;    /* accent.emphasis */
   --accent-text: #ffffff;
-  /* 마우스를 올렸을 때: 놓인 바탕보다 명암이 약 1.2배 차이 나는 무채색 */
-  --hover: #e9ebef;
-  --hover-raised: #d9dce2;
+  /* 마우스를 올렸을 때: 놓인 바탕보다 명암이 약 1.2배 차이 나는 회색 */
+  --hover: #eaeef2;         /* scale.gray 1 */
+  --hover-raised: #d8dee4;  /* border.muted */
 
-  --red-bg: #fde8e8;    --red: #b42318;
-  --amber-bg: #fdf0d5;  --amber: #93540a;
-  --green-bg: #dff5e6;  --green: #17663a;
-  --blue-bg: #e4e8fd;   --blue: #3538cd;
-  --gray-bg: #eceef1;   --gray: #4b5563;
+  --red-bg: #ffebe9;    --red: #d1242f;     /* danger */
+  --amber-bg: #fff8c5;  --amber: #9a6700;   /* attention */
+  --green-bg: #dafbe1;  --green: #1a7f37;   /* success */
+  --blue-bg: #ddf4ff;   --blue: #0969da;    /* accent */
+  --gray-bg: rgba(175, 184, 193, .2);  --gray: #656d76;  /* neutral */
+
+  --dot-red: #cf222e;  --dot-amber: #d4a72c;  --dot-green: #1f883d;  --dot-blue: #0969da;
+  --attn: 212, 167, 44;
 }
 /* 어느 쪽을 쓸지는 common.js가 설정(시스템/밝게/어둡게)을 보고 data-theme으로 정한다 */
-@media all {
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #101216;
-    --surface: #181b21;
-    --raised: #20242c;
-    --text: #e7e9ec;
-    --muted: #8b93a1;
-    --line: #282c35;
-    --accent: #8b8ff8;
-    --accent-text: #101216;
-    --hover: #262a33;
-    --hover-raised: #2d323c;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #010409;
+  --surface: #0d1117;
+  --raised: #161b22;
+  --text: #e6edf3;
+  --muted: #848d97;
+  --line: #30363d;
+  --accent: #1f6feb;
+  --accent-text: #ffffff;
+  --hover: #21262d;         /* btn.bg */
+  --hover-raised: #30363d;  /* btn.hoverBg */
 
-    --red-bg: rgba(248, 113, 113, .16);   --red: #fca5a5;
-    --amber-bg: rgba(251, 191, 36, .15);  --amber: #fcd34d;
-    --green-bg: rgba(74, 222, 128, .14);  --green: #86efac;
-    --blue-bg: rgba(129, 140, 248, .18);  --blue: #a5b4fc;
-    --gray-bg: rgba(148, 163, 184, .14);  --gray: #a8b0bd;
-  }
+  --red-bg: rgba(248, 81, 73, .1);     --red: #f85149;
+  --amber-bg: rgba(187, 128, 9, .15);  --amber: #d29922;
+  --green-bg: rgba(46, 160, 67, .15);  --green: #3fb950;
+  --blue-bg: rgba(56, 139, 253, .1);   --blue: #2f81f7;
+  --gray-bg: rgba(110, 118, 129, .4);  --gray: #848d97;
+
+  --dot-red: #f85149;  --dot-amber: #d29922;  --dot-green: #3fb950;  --dot-blue: #2f81f7;
+  --attn: 210, 153, 34;
 }
 
 * { box-sizing: border-box; }
@@ -127,10 +132,10 @@ main { flex: 1; overflow: auto; padding: 12px 14px 16px; }
 .pr:first-child { border-top: 0; }
 .pr:hover { background: var(--hover); }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--gray); opacity: .55; }
-.dot.needsMe { background: #f59e0b; opacity: 1; }
-.dot.hot { background: #ef4444; opacity: 1; }
-.dot.ready { background: #22c55e; opacity: 1; }
-.dot.waiting { background: #6366f1; opacity: .9; }
+.dot.needsMe { background: var(--dot-amber); opacity: 1; }
+.dot.hot { background: var(--dot-red); opacity: 1; }
+.dot.ready { background: var(--dot-green); opacity: 1; }
+.dot.waiting { background: var(--dot-blue); opacity: .9; }
 .pr .body { flex: 1; min-width: 0; }
 .pr .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pr.needs-me .title { font-weight: 600; }
@@ -280,18 +285,18 @@ body.mini { background: var(--surface); overflow: hidden; }
 #toggle.flip svg { transform: rotate(180deg); }
 /* 새 소식: 확인할 때까지 호박색으로 천천히 숨 쉬듯 깜빡인다. 경고의 빨강은 쓰지 않는다. */
 @keyframes attn-ring {
-  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .6); }
-  70%, 100% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(var(--attn), .6); }
+  70%, 100% { box-shadow: 0 0 0 10px rgba(var(--attn), 0); }
 }
 @keyframes attn-bar {
   0%, 100% { background-color: var(--surface); }
-  50% { background-color: rgba(245, 158, 11, .2); }
+  50% { background-color: rgba(var(--attn), .2); }
 }
-#wrap.attn #ring { outline: 2px solid #f59e0b; outline-offset: 1px; animation: attn-ring 1.6s ease-out infinite; }
+#wrap.attn #ring { outline: 2px solid rgb(var(--attn)); outline-offset: 1px; animation: attn-ring 1.6s ease-out infinite; }
 #wrap.attn #bar, #wrap.attn #strip { animation: attn-bar 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   #wrap.attn #ring { animation: none; }
-  #wrap.attn #bar, #wrap.attn #strip { animation: none; background-color: rgba(245, 158, 11, .2); }
+  #wrap.attn #bar, #wrap.attn #strip { animation: none; background-color: rgba(var(--attn), .2); }
 }
 /* 항상 위 스위치: 핀 그림과 켜짐/꺼짐이 보이는 손잡이 */
 .switch { display: inline-flex; align-items: center; gap: 4px; flex: none; cursor: pointer; color: var(--muted); }
