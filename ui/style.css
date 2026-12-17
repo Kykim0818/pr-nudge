@@ -323,7 +323,8 @@ body.mini { background: var(--surface); overflow: hidden; }
 #mute-menu span { flex: 1; }
 #mute-menu button { height: 26px; }
 #detail .none { padding: 16px 12px; color: var(--muted); text-align: center; }
-/* 작은 창에서는 자리를 아끼려고, 마우스를 올렸을 때만 배지 자리에 "오늘은 그만"을 보여준다 */
+/* "오늘은 그만"은 있는 줄 알 수 있게 늘 흐리게 보여 주고, 마우스를 올리면 진해진다 */
 #detail .pr .snooze { display: none; }
-#detail .pr:hover button.snooze { display: inline-flex; }
-#detail .pr:has(button.snooze):hover .badges { display: none; }
+#detail .pr button.snooze { display: inline-flex; visibility: visible; opacity: .45; margin-left: -4px; }
+#detail .pr:hover button.snooze { opacity: .8; }
+#detail .pr button.snooze:hover { opacity: 1; }
