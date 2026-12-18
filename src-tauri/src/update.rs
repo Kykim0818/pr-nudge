@@ -11,7 +11,7 @@ use tauri_plugin_updater::UpdaterExt as _;
 pub const FIRST_CHECK: Duration = Duration::from_secs(30);
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// 창을 띄울 때도 확인하되, 마지막 확인에서 이만큼 지났을 때만 한다.
-pub const CHECK_ON_OPEN_AFTER: Duration = Duration::from_secs(60 * 60);
+pub const CHECK_ON_OPEN_AFTER: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Default)]
 pub struct Updates {
