@@ -504,12 +504,13 @@ $('open-config').addEventListener('click', () => invoke('open_config_file'));
 
 // 새 버전이 있으면 같은 버튼이 "설치"로 바뀐다
 let updateVersion = null;
-function showUpdate(version, note) {
+function showUpdate(version, note, detail) {
   updateVersion = version || null;
   $('check-update').disabled = false;
   $('check-update').textContent = updateVersion ? `새 버전 ${updateVersion} 설치` : '업데이트 확인';
   $('check-update').classList.toggle('primary', !!updateVersion);
   $('update-note').textContent = note || '';
+  $('update-note').title = detail || '';
 }
 $('check-update').addEventListener('click', async () => {
   $('check-update').disabled = true;
@@ -523,10 +524,10 @@ $('check-update').addEventListener('click', async () => {
     const found = await invoke('check_update');
     showUpdate(found, found ? '' : '최신 버전입니다.');
   } catch (message) {
-    showUpdate(null, String(message));
+    showUpdate(null, '새 버전을 확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.', String(message));
   }
 });
-listen('update-state', (e) => { if (e.payload.error) showUpdate(updateVersion, e.payload.error); });
+listen('update-state', (e) => { if (e.payload.error) showUpdate(updateVersion, e.payload.error, e.payload.detail); });
 $('org-open').addEventListener('click', () => invoke('open_app_permissions'));
 $('app-permissions').addEventListener('click', () => invoke('open_app_permissions'));
 

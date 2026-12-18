@@ -961,10 +961,10 @@ async fn look_for_update(app: &AppHandle) -> Result<Option<String>, String> {
     Ok(found)
 }
 
-/// 설정의 "업데이트 확인". 새 버전이 있으면 그 버전을 돌려준다.
+/// 설정의 "업데이트 확인". 새 버전이 있으면 그 버전을 돌려준다. 실패하면 원인(영어)을 그대로 돌려주고, 화면은 그것을 풍선말로만 보여준다.
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
-    look_for_update(&app).await.map_err(|e| format!("새 버전을 확인하지 못했습니다: {e}"))
+    look_for_update(&app).await
 }
 
 /// 새 버전을 내려받아 설치하기 시작한다. 진행과 실패는 "update-state"로 알린다.
@@ -982,7 +982,7 @@ fn start_update(app: &AppHandle) {
             }
             Ok(false) => {}
             Err(message) => {
-                let _ = app.emit("update-state", json!({ "installing": false, "error": format!("업데이트하지 못했습니다: {message}") }));
+                let _ = app.emit("update-state", json!({ "installing": false, "error": "업데이트하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "detail": message }));
             }
         }
     });

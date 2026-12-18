@@ -331,6 +331,9 @@ body.mini { background: var(--surface); overflow: hidden; }
   border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--blue-bg); color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer;
 }
 #update-row[hidden] { display: none; }
+/* 설정의 버전 줄: 버전, 버튼, 결과 사이를 띄운다 */
+#version { margin-right: 10px; }
+#update-note { margin-left: 8px; }
 #update-row svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #update-row:hover { filter: brightness(1.12); }
 #update-row.busy { cursor: default; filter: none; }

@@ -1,6 +1,6 @@
 [package]
 name = "pr-nudge"
-version = "0.17.0"
+version = "0.17.1"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -14,7 +14,8 @@ tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2"
+# 앱의 다른 통신(ureq)과 같이 OS의 인증서 저장소를 쓴다. 회사망처럼 인증서를 따로 심어 둔 환경에서도 되게 하기 위해서다.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }

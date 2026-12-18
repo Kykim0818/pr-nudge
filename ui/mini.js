@@ -183,7 +183,7 @@ $('update-row').addEventListener('click', () => {
 });
 listen('update-state', (e) => {
   updating = !!e.payload.installing;
-  updateError = e.payload.error || '';
+  updateError = [e.payload.error, e.payload.detail].filter(Boolean).join('\n');
   if (snap) renderUpdate();
 });
 $('toggle').addEventListener('click', toggle);
