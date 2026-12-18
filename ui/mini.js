@@ -88,11 +88,13 @@ function renderBar() {
   }
   const reasons = new Map();
   for (const p of todo) reasons.set(p.todoReason, (reasons.get(p.todoReason) || 0) + 1);
-  const all = [...reasons].sort((x, y) => y[1] - x[1]).map(([name, n]) => `${name} ${n}`);
+  // PR이 하나뿐이면 첫째 줄의 숫자와 겹치므로 이유만 쓴다
+  const all = [...reasons].sort((x, y) => y[1] - x[1]).map(([name, n]) => (todo.length === 1 ? name : `${name} ${n}`));
   // 막대가 좁아서 많은 이유 둘만 쓰고 나머지는 합친다. 전체는 마우스를 올리면 보인다.
   const rest = todo.length - [...reasons.values()].sort((x, y) => y - x).slice(0, 2).reduce((a, n) => a + n, 0);
   const parts = [all.slice(0, 2).join(' · ') + (rest > 0 ? ` 외 ${rest}` : '')];
-  if (snap.oldestTodo) parts.push(`가장 오래 ${snap.oldestTodo}`);
+  // 내 차례가 된 지 얼마나 됐는지. 여럿이면 그중 가장 오래된 것.
+  if (snap.oldestTodo) parts.push(snap.oldestTodo === '방금' ? '방금' : `${todo.length > 1 ? '최장 ' : ''}${snap.oldestTodo}째`);
   $('sub').textContent = parts.join(' · ');
   $('sub').title = all.join(' · ');
 }

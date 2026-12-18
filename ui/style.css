@@ -204,8 +204,22 @@ main.settings > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 main.settings section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
 main.settings h3 { font-size: 13px; margin: 0 0 12px; }
 .row { display: flex; align-items: center; gap: 8px; }
-.grid { display: grid; grid-template-columns: 170px 1fr; gap: 10px 12px; align-items: center; }
-.grid > label:nth-child(odd) { color: var(--muted); }
+/* 설정 한 줄: 이름(과 작은 설명)은 왼쪽, 조작부 하나는 오른쪽 끝 */
+.set .item { display: flex; align-items: center; gap: 16px; min-height: 30px; padding: 9px 0; border-top: 1px solid var(--line); }
+.set .item:first-child { border-top: 0; padding-top: 0; }
+.set .item:last-child { padding-bottom: 0; }
+.set .name { flex: 1; min-width: 0; }
+.set .name small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.set .ctl { flex: none; display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.set .ctl input[type="number"] { width: 64px; text-align: right; }
+/* 켜고 끄는 스위치. 체크박스는 보이지 않게 두고 키보드로는 그대로 쓸 수 있게 한다. */
+.tg { display: block; position: relative; cursor: pointer; }
+.tg input, .day input { position: absolute; width: 0; height: 0; margin: 0; opacity: 0; }
+.tg span { display: block; position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--gray-bg); box-shadow: inset 0 0 0 1px var(--line); transition: background .12s; }
+.tg span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: left .12s; }
+.tg input:checked + span { background: var(--accent); box-shadow: none; }
+.tg input:checked + span::after { left: 18px; }
+.tg input:focus-visible + span, .day input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type="text"], input[type="number"], input[type="time"], select {
   font: inherit; height: 30px; padding: 0 8px; color: var(--text); background: var(--surface);
   border: 1px solid var(--line); border-radius: 8px; outline: none;
@@ -237,8 +251,13 @@ input[type="checkbox"] { accent-color: var(--accent); vertical-align: -2px; }
 .repo-item.added .name { color: var(--muted); }
 .repo-item.added .state { color: var(--green); }
 .repo-note { padding: 10px; font-size: 12px; color: var(--muted); }
-#days label { margin-right: 10px; white-space: nowrap; }
-#config-path { user-select: text; word-break: break-all; font-size: 12px; }
+/* 요일: 눌러서 켜는 글자 버튼 */
+#days { gap: 4px; }
+.day { position: relative; cursor: pointer; }
+.day span { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); }
+.day input:checked + span { border-color: transparent; background: var(--blue-bg); color: var(--blue); font-weight: 600; }
+#config-path, #version, #update-note { user-select: text; }
+#update-note:not(:empty)::before { content: " · "; }
 .hint { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
 
 /* ---------------------------------------------------------------- 작은 창 */
@@ -331,9 +350,6 @@ body.mini { background: var(--surface); overflow: hidden; }
   border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--blue-bg); color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer;
 }
 #update-row[hidden] { display: none; }
-/* 설정의 버전 줄: 버전, 버튼, 결과 사이를 띄운다 */
-#version { margin-right: 10px; }
-#update-note { margin-left: 8px; }
 #update-row svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #update-row:hover { filter: brightness(1.12); }
 #update-row.busy { cursor: default; filter: none; }

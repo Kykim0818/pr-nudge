@@ -273,7 +273,8 @@ function fillSettings() {
     box.type = 'checkbox';
     box.value = String(day);
     box.checked = c.workDays.includes(day);
-    label.append(box, ' ' + DAY_NAMES[day]);
+    label.className = 'day';
+    label.append(box, el('span', '', DAY_NAMES[day]));
     days.append(label);
   }
   renderWatched();

@@ -139,46 +139,32 @@
 
     <section>
       <h3>알림</h3>
-      <div class="grid">
-        <label for="remind">리뷰 요청 다시 알림</label>
-        <span><input id="remind" type="number" min="5" step="5"> 분마다</span>
-        <label>알림 요일</label>
-        <span id="days"></span>
-        <label for="work-start">알림 시간</label>
-        <span><input id="work-start" type="time"> ~ <input id="work-end" type="time"></span>
-        <label for="notify-bots">봇이 만든 PR</label>
-        <span><label><input id="notify-bots" type="checkbox"> 리뷰 요청도 알리기</label></span>
-        <label for="show-bar">숨겼을 때</label>
-        <span><label><input id="show-bar" type="checkbox"> 알림이 오면 다시 띄우기</label></span>
+      <div class="set">
+        <div class="item"><label class="name" for="remind">리뷰 요청 다시 알림<small>리뷰할 때까지 이 간격으로 다시 알립니다</small></label><div class="ctl"><input id="remind" type="number" min="5" step="5"> 분</div></div>
+        <div class="item"><div class="name">알림 요일</div><div id="days" class="ctl"></div></div>
+        <div class="item"><label class="name" for="work-start">알림 시간<small>이 시간 밖에 생긴 소식은 다음 알림 시간에 모아서 알립니다</small></label><div class="ctl"><input id="work-start" type="time"> ~ <input id="work-end" type="time"></div></div>
+        <div class="item"><label class="name" for="notify-bots">봇이 만든 PR의 리뷰 요청도 알리기</label><div class="ctl"><label class="tg"><input id="notify-bots" type="checkbox"><span></span></label></div></div>
+        <div class="item"><label class="name" for="show-bar">알림이 오면 숨겨 둔 창 다시 띄우기</label><div class="ctl"><label class="tg"><input id="show-bar" type="checkbox"><span></span></label></div></div>
       </div>
-      <p class="hint">알림 시간이 아닐 때 생긴 소식은 다음 알림 시간에 모아서 알려 드립니다.</p>
     </section>
 
     <section>
       <h3>PR 상태</h3>
-      <div class="grid">
-        <label for="stale">오래된 PR로 표시</label>
-        <span><input id="stale" type="number" min="1"> 일 넘게 변화가 없으면</span>
-        <label for="draft-stale">Draft는</label>
-        <span><input id="draft-stale" type="number" min="1"> 일 넘게 변화가 없으면</span>
-        <label for="refresh-min">전체 다시 확인</label>
-        <span><input id="refresh-min" type="number" min="1"> 분마다 (바뀐 것이 있으면 바로)</span>
+      <div class="set">
+        <div class="item"><label class="name" for="stale">오래된 PR로 표시<small>이 기간 넘게 변화가 없으면 "오래됨"을 붙입니다</small></label><div class="ctl"><input id="stale" type="number" min="1"> 일</div></div>
+        <div class="item"><label class="name" for="draft-stale">오래된 Draft로 표시<small>Draft는 기준을 따로 둡니다</small></label><div class="ctl"><input id="draft-stale" type="number" min="1"> 일</div></div>
+        <div class="item"><label class="name" for="refresh-min">전체 다시 확인<small>바뀐 것이 있으면 이 주기와 상관없이 바로 확인합니다</small></label><div class="ctl"><input id="refresh-min" type="number" min="1"> 분</div></div>
       </div>
     </section>
 
     <section>
       <h3>기타</h3>
-      <div class="grid">
-        <label for="autostart">자동 실행</label>
-        <span><label><input id="autostart" type="checkbox"> 컴퓨터를 켜면 자동으로 시작</label></span>
-        <label for="theme">테마</label>
-        <span><select id="theme"><option value="system">시스템 설정과 같게</option><option value="light">밝게</option><option value="dark">어둡게</option></select></span>
-        <label for="on-top-setting">창 위치</label>
-        <span><label><input id="on-top-setting" type="checkbox"> 항상 다른 창 위에</label></span>
-        <label>버전</label>
-        <span><span id="version"></span> <button id="check-update" type="button">업데이트 확인</button> <span id="update-note" class="muted"></span></span>
-        <label>설정 파일</label>
-        <span><span id="config-path" class="muted"></span> <button id="open-config" type="button">파일 열기</button></span>
+      <div class="set">
+        <div class="item"><label class="name" for="autostart">컴퓨터를 켜면 자동으로 시작</label><div class="ctl"><label class="tg"><input id="autostart" type="checkbox"><span></span></label></div></div>
+        <div class="item"><label class="name" for="theme">테마</label><div class="ctl"><select id="theme"><option value="system">시스템 설정과 같게</option><option value="light">밝게</option><option value="dark">어둡게</option></select></div></div>
+        <div class="item"><label class="name" for="on-top-setting">항상 다른 창 위에<small>작은 창을 다른 창보다 위에 둡니다</small></label><div class="ctl"><label class="tg"><input id="on-top-setting" type="checkbox"><span></span></label></div></div>
+        <div class="item"><div class="name">버전<small><span id="version"></span><span id="update-note"></span></small></div><div class="ctl"><button id="check-update" type="button">업데이트 확인</button></div></div>
+        <div class="item"><div class="name">설정 파일<small id="config-path"></small></div><div class="ctl"><button id="open-config" type="button">파일 열기</button></div></div>
       </div>
     </section>
   </main>
