@@ -246,6 +246,7 @@ fn open_app(app: &AppHandle) {
 static OPENING: Mutex<()> = Mutex::new(());
 
 fn show_mini(app: &AppHandle) {
+    check_update_on_open(app);
     open_mini(app, false);
 }
 
@@ -400,6 +401,7 @@ fn show_window(app: &AppHandle, view: View) {
 
 /// 설정은 별도 창으로 연다.
 fn show_settings(app: &AppHandle) {
+    check_update_on_open(app);
     if focus(app, SETTINGS) {
         return;
     }
@@ -959,6 +961,17 @@ async fn look_for_update(app: &AppHandle) -> Result<Option<String>, String> {
         let _ = app.emit("snapshot-updated", ());
     }
     Ok(found)
+}
+
+/// 사람이 창을 띄울 때 부른다. 마지막 확인에서 한 시간이 지났으면 새 버전이 있는지 다시 본다.
+fn check_update_on_open(app: &AppHandle) {
+    if cfg!(debug_assertions) || !app.state::<update::Updates>().stale(update::CHECK_ON_OPEN_AFTER) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = look_for_update(&app).await;
+    });
 }
 
 /// 설정의 "업데이트 확인". 새 버전이 있으면 그 버전을 돌려준다. 실패하면 원인(영어)을 그대로 돌려주고, 화면은 그것을 풍선말로만 보여준다.

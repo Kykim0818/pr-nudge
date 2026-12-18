@@ -3,13 +3,15 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::UpdaterExt as _;
 
 /// 앱을 켠 뒤 처음 확인하기까지. 켜자마자의 PR 조회와 겹치지 않게 조금 기다린다.
 pub const FIRST_CHECK: Duration = Duration::from_secs(30);
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// 창을 띄울 때도 확인하되, 마지막 확인에서 이만큼 지났을 때만 한다.
+pub const CHECK_ON_OPEN_AFTER: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Default)]
 pub struct Updates {
@@ -17,6 +19,8 @@ pub struct Updates {
     available: Mutex<Option<String>>,
     /// 내려받아 설치하는 중인지. 두 번 누르는 것을 막는다.
     installing: AtomicBool,
+    /// 마지막으로 확인을 시작한 때
+    last_check: Mutex<Option<Instant>>,
 }
 
 impl Updates {
@@ -27,10 +31,18 @@ impl Updates {
     pub fn installing(&self) -> bool {
         self.installing.load(Ordering::SeqCst)
     }
+
+    /// 마지막 확인에서 `age`가 지났는지. 아직 한 번도 확인하지 않았으면(켠 직후) false다. 첫 확인은 정해진 때에 따로 한다.
+    pub fn stale(&self, age: Duration) -> bool {
+        self.last_check.lock().ok().and_then(|t| *t).is_some_and(|t| t.elapsed() >= age)
+    }
 }
 
 /// 새 버전이 있는지 확인해 기억해 둔다. 있으면 그 버전을 돌려준다.
 pub async fn check(app: &AppHandle) -> Result<Option<String>, String> {
+    if let Ok(mut last) = app.state::<Updates>().last_check.lock() {
+        *last = Some(Instant::now());
+    }
     let updater = app.updater().map_err(|e| e.to_string())?;
     let version = updater.check().await.map_err(|e| e.to_string())?.map(|u| u.version);
     if let Ok(mut available) = app.state::<Updates>().available.lock() {
