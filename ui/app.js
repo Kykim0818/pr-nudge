@@ -441,6 +441,8 @@ async function loadSettings() {
   $('autostart').checked = data.autostart;
   $('on-top-setting').checked = data.onTop;
   $('config-path').textContent = data.configPath;
+  $('version').textContent = data.version;
+  showUpdate(data.updateVersion);
   $('repo-input').value = '';
   fillSettings();
   return data;
@@ -499,6 +501,32 @@ $('on-top-setting').addEventListener('change', () => invoke('set_always_on_top',
 
 $('open-settings').addEventListener('click', () => invoke('open_settings'));
 $('open-config').addEventListener('click', () => invoke('open_config_file'));
+
+// 새 버전이 있으면 같은 버튼이 "설치"로 바뀐다
+let updateVersion = null;
+function showUpdate(version, note) {
+  updateVersion = version || null;
+  $('check-update').disabled = false;
+  $('check-update').textContent = updateVersion ? `새 버전 ${updateVersion} 설치` : '업데이트 확인';
+  $('check-update').classList.toggle('primary', !!updateVersion);
+  $('update-note').textContent = note || '';
+}
+$('check-update').addEventListener('click', async () => {
+  $('check-update').disabled = true;
+  if (updateVersion) {
+    $('update-note').textContent = '내려받는 중… 끝나면 앱이 다시 켜집니다.';
+    invoke('install_update');
+    return;
+  }
+  $('update-note').textContent = '확인 중…';
+  try {
+    const found = await invoke('check_update');
+    showUpdate(found, found ? '' : '최신 버전입니다.');
+  } catch (message) {
+    showUpdate(null, String(message));
+  }
+});
+listen('update-state', (e) => { if (e.payload.error) showUpdate(updateVersion, e.payload.error); });
 $('org-open').addEventListener('click', () => invoke('open_app_permissions'));
 $('app-permissions').addEventListener('click', () => invoke('open_app_permissions'));
 

@@ -6,6 +6,7 @@ mod config;
 mod engine;
 mod github;
 mod model;
+mod update;
 
 use engine::{Engine, Notice, Sink, Snapshot};
 use model::{clip, PullRequest, Turn};
@@ -472,6 +473,9 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     }
     menu.append(&MenuItem::with_id(app, "refresh", "지금 새로고침", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "settings", "설정", true, None::<&str>)?)?;
+    if let Some(version) = app.state::<update::Updates>().available() {
+        menu.append(&MenuItem::with_id(app, "update", format!("새 버전 {version} 설치"), true, None::<&str>)?)?;
+    }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?)?;
     Ok(menu)
@@ -514,6 +518,7 @@ fn on_menu(app: &AppHandle, id: &str) {
         "on-top" => set_on_top(app, !app.state::<Mini>().get().on_top),
         "refresh" => app.state::<Engine>().refresh_now(),
         "settings" => show_settings(app),
+        "update" => start_update(app),
         "quit" => {
             app.state::<Mini>().save();
             app.state::<Engine>().stop();
@@ -601,7 +606,12 @@ fn todo_since(pr: &PullRequest) -> chrono::DateTime<chrono::Utc> {
 }
 
 #[tauri::command]
-fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, attention: tauri::State<'_, Attention>) -> Value {
+fn get_snapshot(
+    engine: tauri::State<'_, Engine>,
+    mini: tauri::State<'_, Mini>,
+    attention: tauri::State<'_, Attention>,
+    updates: tauri::State<'_, update::Updates>,
+) -> Value {
     let snapshot = engine.snapshot();
     let now = chrono::Utc::now();
     let me = snapshot.login.clone().unwrap_or_default();
@@ -669,6 +679,8 @@ fn get_snapshot(engine: tauri::State<'_, Engine>, mini: tauri::State<'_, Mini>, 
         "muteLabel": mute_label(&engine),
         "onTop": mini.get().on_top,
         "attention": attention.on.load(Ordering::SeqCst),
+        "updateVersion": updates.available(),
+        "updateInstalling": updates.installing(),
         "auth": snapshot.auth,
         "updated": snapshot.updated.map(|t| t.format("%H:%M").to_string()),
         "rateRemaining": snapshot.rate_remaining,
@@ -933,7 +945,52 @@ fn get_settings(app: AppHandle, engine: tauri::State<'_, Engine>) -> Result<Valu
         "auth": snapshot.auth,
         "needsLogin": snapshot.needs_login,
         "onTop": app.state::<Mini>().get().on_top,
+        "version": app.package_info().version.to_string(),
+        "updateVersion": app.state::<update::Updates>().available(),
     }))
+}
+
+/// 새 버전이 있는지 확인하고, 결과를 열려 있는 창과 트레이에 알린다.
+async fn look_for_update(app: &AppHandle) -> Result<Option<String>, String> {
+    let before = app.state::<update::Updates>().available();
+    let found = update::check(app).await?;
+    if found != before {
+        update_tray(app);
+        let _ = app.emit("snapshot-updated", ());
+    }
+    Ok(found)
+}
+
+/// 설정의 "업데이트 확인". 새 버전이 있으면 그 버전을 돌려준다.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    look_for_update(&app).await.map_err(|e| format!("새 버전을 확인하지 못했습니다: {e}"))
+}
+
+/// 새 버전을 내려받아 설치하기 시작한다. 진행과 실패는 "update-state"로 알린다.
+fn start_update(app: &AppHandle) {
+    // 설치 파일이 앱을 끄므로 창 위치를 먼저 적어 둔다
+    app.state::<Mini>().save();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = app.emit("update-state", json!({ "installing": true }));
+        match update::install(&app).await {
+            // 설치가 끝났는데 아직 살아 있으면(macOS) 새 버전으로 다시 켠다
+            Ok(true) => {
+                app.state::<Engine>().stop();
+                app.restart();
+            }
+            Ok(false) => {}
+            Err(message) => {
+                let _ = app.emit("update-state", json!({ "installing": false, "error": format!("업데이트하지 못했습니다: {message}") }));
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn install_update(app: AppHandle) {
+    start_update(&app);
 }
 
 #[tauri::command]
@@ -1002,6 +1059,7 @@ fn main() {
     let app = tauri::Builder::default()
         // 이미 실행 중이면 새로 띄우지 않고 기존 인스턴스의 창을 연다
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_app(app)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_FLAG])))
@@ -1010,6 +1068,7 @@ fn main() {
         .manage(Mini::load())
         .manage(MiniLift::default())
         .manage(Attention::default())
+        .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             refresh,
@@ -1036,6 +1095,8 @@ fn main() {
             get_settings,
             get_theme,
             save_settings,
+            check_update,
+            install_update,
             open_app_permissions,
             open_config_file
         ])
@@ -1093,6 +1154,19 @@ fn main() {
             }
 
             apply_theme(&handle);
+
+            // 새 버전이 있는지 가끔 확인한다. 개발 중인 빌드는 확인하지 않는다.
+            if !cfg!(debug_assertions) {
+                let checker = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(update::FIRST_CHECK);
+                    loop {
+                        // 실패(오프라인 등)는 조용히 넘기고 다음에 다시 본다
+                        let _ = tauri::async_runtime::block_on(look_for_update(&checker));
+                        std::thread::sleep(update::CHECK_EVERY);
+                    }
+                });
+            }
 
             if settings_at_start {
                 show_settings(&handle);

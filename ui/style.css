@@ -325,6 +325,17 @@ body.mini { background: var(--surface); overflow: hidden; }
   border-top: 1px solid var(--line); background: var(--raised); font-size: 12px; color: var(--muted);
 }
 #mute-menu[hidden] { display: none; }
+/* 새 버전 줄. 높이는 mini.js의 UPDATE_HEIGHT와 같아야 한다. 깜빡임과 호박색은 PR 소식에만 쓴다. */
+#update-row {
+  flex: none; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 28px; margin: 0; padding: 0;
+  border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--blue-bg); color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+#update-row[hidden] { display: none; }
+#update-row svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#update-row:hover { filter: brightness(1.12); }
+#update-row.busy { cursor: default; filter: none; }
+#update-row.busy svg { display: none; }
+#update-row.failed { background: var(--red-bg); color: var(--red); }
 #mute-menu span { flex: 1; }
 #mute-menu button { height: 26px; }
 #detail .none { padding: 16px 12px; color: var(--muted); text-align: center; }

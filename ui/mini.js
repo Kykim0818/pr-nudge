@@ -3,6 +3,10 @@
 
 const BAR_HEIGHT = 82; // 막대 56 + 상태 줄 26
 const MENU_HEIGHT = 40; // 알림 끄기 길이를 고르는 줄
+const UPDATE_HEIGHT = 28; // 새 버전이 있을 때만 생기는 줄
+// 새 버전을 설치하는 중인지와, 실패했으면 그 이유
+let updating = false;
+let updateError = '';
 let expanded = false;
 // 종을 눌러 알림 끄기 길이를 고르는 중인지
 let menuOpen = false;
@@ -25,9 +29,21 @@ function acknowledge() {
   invoke('acknowledge');
 }
 
+/** 새 버전 줄: 있을 때만 보이고, 누르면 내려받아 설치한다. */
+function renderUpdate() {
+  const row = $('update-row');
+  row.hidden = !snap.updateVersion;
+  row.classList.toggle('busy', updating);
+  row.classList.toggle('failed', !!updateError);
+  row.title = updateError;
+  $('update-text').textContent = updating ? '새 버전 내려받는 중…' : updateError ? '업데이트 실패 · 다시 시도' : `새 버전 ${snap.updateVersion} · 업데이트`;
+}
+
 /** 접힌 막대: 동그라미의 숫자와 색이 지금 내 상태다. */
 function renderBar() {
   const ring = $('ring');
+  updating = updating || snap.updateInstalling;
+  renderUpdate();
   $('on-top').checked = snap.onTop;
   setAttention(snap.attention);
   // 상태 줄: 알림을 껐는지와, PR 목록을 마지막으로 전체 조회한 시각
@@ -110,7 +126,7 @@ async function fit() {
   $('detail').hidden = !expanded;
   $('mute-menu').hidden = !menuOpen;
   $('mute').classList.toggle('picking', menuOpen);
-  const base = BAR_HEIGHT + (menuOpen ? MENU_HEIGHT : 0);
+  const base = BAR_HEIGHT + (menuOpen ? MENU_HEIGHT : 0) + ($('update-row').hidden ? 0 : UPDATE_HEIGHT);
   const height = expanded ? base + $('detail').scrollHeight : base;
   await invoke('mini_resize', { height });
   // 화살표는 누르면 움직일 방향을 가리킨다: 접혀 있으면 아래, 펼쳐져 있으면 위
@@ -158,6 +174,18 @@ $('mute-menu').addEventListener('click', async (e) => {
 // 고르지 않고 다른 곳으로 가면 줄을 닫는다
 window.addEventListener('blur', () => { if (menuOpen) { menuOpen = false; fit(); } });
 $('open-settings').addEventListener('click', () => invoke('open_settings'));
+$('update-row').addEventListener('click', () => {
+  if (updating) return;
+  updating = true;
+  updateError = '';
+  renderUpdate();
+  invoke('install_update');
+});
+listen('update-state', (e) => {
+  updating = !!e.payload.installing;
+  updateError = e.payload.error || '';
+  if (snap) renderUpdate();
+});
 $('toggle').addEventListener('click', toggle);
 $('hide').addEventListener('click', () => invoke('hide_bar'));
 $('to-overview').addEventListener('click', () => invoke('open_overview'));
