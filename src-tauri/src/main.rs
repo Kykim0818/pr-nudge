@@ -49,6 +49,23 @@ const ICON_COUNT: [&[u8]; 10] = [
     include_bytes!("../icons/tray/9plus.png"),
 ];
 
+/// 작업표시줄 아이콘 위에 얹는 배지. 트레이 아이콘의 배지와 같은 그림이다.
+#[cfg(target_os = "windows")]
+const OVERLAY_ERROR: &[u8] = include_bytes!("../icons/overlay/error.png");
+#[cfg(target_os = "windows")]
+const OVERLAY_COUNT: [&[u8]; 10] = [
+    include_bytes!("../icons/overlay/1.png"),
+    include_bytes!("../icons/overlay/2.png"),
+    include_bytes!("../icons/overlay/3.png"),
+    include_bytes!("../icons/overlay/4.png"),
+    include_bytes!("../icons/overlay/5.png"),
+    include_bytes!("../icons/overlay/6.png"),
+    include_bytes!("../icons/overlay/7.png"),
+    include_bytes!("../icons/overlay/8.png"),
+    include_bytes!("../icons/overlay/9.png"),
+    include_bytes!("../icons/overlay/9plus.png"),
+];
+
 fn tray_icon(count: usize, error: bool) -> &'static [u8] {
     if error {
         ICON_ERROR
@@ -198,11 +215,45 @@ fn acknowledge_attention(app: &AppHandle) {
     refresh_tray(app);
 }
 
+/// 트레이와 작업표시줄이 오류로 보여 줄 상태인지. 로그인이 풀렸거나, 아무것도 불러오지 못했을 때.
+fn in_error(snapshot: &Snapshot) -> bool {
+    snapshot.needs_login || (!snapshot.errors.is_empty() && snapshot.prs.is_empty())
+}
+
 /// 지금 상태에 맞는 평소의 트레이 아이콘.
 fn normal_icon(app: &AppHandle) -> Option<Image<'static>> {
     let snapshot = app.state::<Engine>().snapshot();
-    let error = snapshot.needs_login || (!snapshot.errors.is_empty() && snapshot.prs.is_empty());
-    Image::from_bytes(tray_icon(snapshot.todo_count(), error)).ok()
+    Image::from_bytes(tray_icon(snapshot.todo_count(), in_error(&snapshot))).ok()
+}
+
+/// 작업표시줄(Windows)과 Dock(macOS)의 앱 아이콘에 트레이와 같은 상태를 얹는다.
+/// 확인할 PR이 있으면 그 수, 오류면 느낌표, 없으면 아무것도 얹지 않는다.
+/// 작은 창은 작업표시줄에 나오지 않으므로 Windows에서는 전체 보기와 설정 창에만 보인다.
+fn update_taskbar(app: &AppHandle, snapshot: &Snapshot) {
+    let (count, error) = (snapshot.todo_count(), in_error(snapshot));
+    #[cfg(target_os = "windows")]
+    for label in [WINDOW, SETTINGS] {
+        let Some(window) = app.get_webview_window(label) else { continue };
+        let bytes = match (error, count) {
+            (true, _) => Some(OVERLAY_ERROR),
+            (false, 0) => None,
+            (false, n) => Some(OVERLAY_COUNT[n.min(10) - 1]),
+        };
+        let _ = window.set_overlay_icon(bytes.and_then(|b| Image::from_bytes(b).ok()));
+    }
+    // Dock 배지는 앱 전체에 하나라서 아무 창에나 한 번만 건다
+    #[cfg(target_os = "macos")]
+    if let Some(window) = [MINI, WINDOW, SETTINGS].into_iter().find_map(|label| app.get_webview_window(label)) {
+        let label = match (error, count) {
+            (true, _) => Some("!".to_string()),
+            (false, 0) => None,
+            (false, n) if n > 9 => Some("9+".to_string()),
+            (false, n) => Some(n.to_string()),
+        };
+        let _ = window.set_badge_label(label);
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let _ = (app, count, error);
 }
 
 fn refresh_tray(app: &AppHandle) {
@@ -396,6 +447,8 @@ fn show_window(app: &AppHandle, view: View) {
             .inner_size(1080.0, 640.0)
             .min_inner_size(640.0, 320.0)
             .build();
+        // 새로 뜬 창의 작업표시줄 아이콘에도 지금 상태를 얹는다
+        refresh_tray(&app);
     });
 }
 
@@ -416,6 +469,7 @@ fn show_settings(app: &AppHandle) {
             .inner_size(780.0, 700.0)
             .min_inner_size(560.0, 360.0)
             .build();
+        refresh_tray(&app);
     });
 }
 
@@ -498,6 +552,7 @@ fn update_tray(app: &AppHandle) {
         None => "PR Nudge · 불러오는 중".to_string(),
     };
     let _ = tray.set_tooltip(Some(tip));
+    update_taskbar(app, &snapshot);
     if let Ok(menu) = build_menu(app, &snapshot) {
         let _ = tray.set_menu(Some(menu));
     }
