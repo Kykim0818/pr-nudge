@@ -259,6 +259,7 @@ function fillSettings() {
   $('notify-bots').checked = c.notifyBots;
   $('show-bar').checked = c.showBarOnNews !== false;
   $('theme').value = c.theme || 'system';
+  $('hide-to').value = c.hideTo === 'taskbar' ? 'taskbar' : 'tray';
   applyTheme($('theme').value);
   $('stale').value = c.staleDays;
   $('draft-stale').value = c.draftStaleDays;
@@ -497,6 +498,7 @@ onChange('notify-bots', () => ({ notifyBots: $('notify-bots').checked }));
 onChange('show-bar', () => ({ showBarOnNews: $('show-bar').checked }));
 onChange('days', () => ({ workDays: [...$('days').querySelectorAll('input:checked')].map((b) => Number(b.value)) }));
 onChange('theme', () => { applyTheme($('theme').value); return { theme: $('theme').value }; });
+onChange('hide-to', () => ({ hideTo: $('hide-to').value }));
 onChange('autostart', () => ({}));
 $('on-top-setting').addEventListener('change', () => invoke('set_always_on_top', { onTop: $('on-top-setting').checked }));
 

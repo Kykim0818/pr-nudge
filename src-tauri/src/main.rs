@@ -177,8 +177,12 @@ fn start_attention(app: &AppHandle) {
     let attention = app.state::<Attention>();
     attention.on.store(true, Ordering::SeqCst);
     let _ = app.emit("attention", true);
-    if let Some(window) = app.get_webview_window(WINDOW) {
-        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    // 작은 창은 작업표시줄에 나오는 설정일 때만 그 아이콘을 깜빡인다
+    let labels: &[&str] = if hides_to_taskbar() { &[WINDOW, MINI] } else { &[WINDOW] };
+    for label in labels {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+        }
     }
     if attention.blinking.swap(true, Ordering::SeqCst) {
         return; // 이미 깜빡이는 중
@@ -209,8 +213,10 @@ fn acknowledge_attention(app: &AppHandle) {
         return;
     }
     let _ = app.emit("attention", false);
-    if let Some(window) = app.get_webview_window(WINDOW) {
-        let _ = window.request_user_attention(None);
+    for label in [WINDOW, MINI] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.request_user_attention(None);
+        }
     }
     refresh_tray(app);
 }
@@ -228,11 +234,11 @@ fn normal_icon(app: &AppHandle) -> Option<Image<'static>> {
 
 /// 작업표시줄(Windows)과 Dock(macOS)의 앱 아이콘에 트레이와 같은 상태를 얹는다.
 /// 확인할 PR이 있으면 그 수, 오류면 느낌표, 없으면 아무것도 얹지 않는다.
-/// 작은 창은 작업표시줄에 나오지 않으므로 Windows에서는 전체 보기와 설정 창에만 보인다.
+/// 작은 창은 "작업표시줄로 최소화" 설정일 때만 작업표시줄에 나온다.
 fn update_taskbar(app: &AppHandle, snapshot: &Snapshot) {
     let (count, error) = (snapshot.todo_count(), in_error(snapshot));
     #[cfg(target_os = "windows")]
-    for label in [WINDOW, SETTINGS] {
+    for label in [MINI, WINDOW, SETTINGS] {
         let Some(window) = app.get_webview_window(label) else { continue };
         let bytes = match (error, count) {
             (true, _) => Some(OVERLAY_ERROR),
@@ -361,8 +367,48 @@ fn get_theme() -> String {
     theme_choice()
 }
 
+/// 작은 창의 "–"가 작업표시줄로 최소화하는 설정인지. 아니면 트레이로 숨긴다.
+fn hides_to_taskbar() -> bool {
+    config::load_raw().map(|c| c.hide_to == "taskbar").unwrap_or(false)
+}
+
+/// 작은 창을 치운다. 설정에 따라 작업표시줄로 최소화하거나, 창을 없애 트레이에만 남긴다.
+fn hide_mini(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MINI) else { return };
+    if hides_to_taskbar() {
+        let _ = window.minimize();
+    } else {
+        let _ = window.close();
+    }
+}
+
+/// 떠 있는 작은 창에 "숨길 때" 설정을 맞춘다. 설정을 바꾼 직후에 부른다.
+fn apply_hide_to(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MINI) else { return };
+    let taskbar = hides_to_taskbar();
+    let _ = window.set_minimizable(taskbar);
+    let _ = window.set_skip_taskbar(!taskbar);
+    // 최소화해 둔 채로 트레이 쪽으로 바꾸면 창을 다시 올릴 길이 없어진다
+    if !taskbar && window.is_minimized().unwrap_or(false) {
+        let _ = window.close();
+    }
+    refresh_tray(app);
+}
+
 fn open_mini(app: &AppHandle, quiet: bool) {
-    let exists = move |app: &AppHandle| if quiet { app.get_webview_window(MINI).is_some() } else { focus(app, MINI) };
+    let exists = move |app: &AppHandle| {
+        if !quiet {
+            return focus(app, MINI);
+        }
+        let Some(window) = app.get_webview_window(MINI) else { return false };
+        // 작업표시줄에 내려가 있으면 포커스를 가져가지 않고 올린다
+        if window.is_minimized().unwrap_or(false) {
+            #[cfg(not(windows))]
+            let _ = window.unminimize();
+            show_without_focus(&window);
+        }
+        true
+    };
     if exists(app) {
         return;
     }
@@ -373,15 +419,16 @@ fn open_mini(app: &AppHandle, quiet: bool) {
             return;
         }
         let saved = app.state::<Mini>().get();
+        let taskbar = hides_to_taskbar();
         let Ok(window) = WebviewWindowBuilder::new(&app, MINI, WebviewUrl::App("mini.html".into()))
             .title("PR Nudge")
             .inner_size(MINI_WIDTH, MINI_HEIGHT)
             .decorations(false)
             .resizable(false)
             .maximizable(false)
-            .minimizable(false)
+            .minimizable(taskbar)
             .always_on_top(saved.on_top)
-            .skip_taskbar(true)
+            .skip_taskbar(!taskbar)
             .shadow(true)
             .visible(false)
             .focused(!quiet)
@@ -398,6 +445,8 @@ fn open_mini(app: &AppHandle, quiet: bool) {
         } else {
             let _ = window.show();
         }
+        // 작업표시줄에 나오는 설정이면 그 아이콘에도 지금 상태를 얹는다
+        refresh_tray(&app);
 
         let handle = app.clone();
         window.on_window_event(move |event| {
@@ -405,6 +454,10 @@ fn open_mini(app: &AppHandle, quiet: bool) {
             match event {
                 // 기억하는 것은 접힌 막대의 위치다. 펼치느라 올라가 있으면 그만큼 아래다.
                 WindowEvent::Moved(position) => {
+                    let minimized = handle.get_webview_window(MINI).is_some_and(|w| w.is_minimized().unwrap_or(false));
+                    if minimized || position.x <= -30000 || position.y <= -30000 {
+                        return;
+                    }
                     let offset = handle.state::<MiniLift>().0.lock().map(|l| *l).unwrap_or(0);
                     mini.update(|s| {
                         s.x = Some(position.x);
@@ -482,7 +535,8 @@ fn focus(app: &AppHandle, label: &str) -> bool {
     true
 }
 
-/// 트레이 아이콘 클릭: 막대가 떠 있으면 숨기고, 없으면 연다.
+/// 트레이 아이콘 클릭: 막대가 떠 있으면 숨기고, 없거나 작업표시줄에 내려가 있으면 연다.
+/// 여기서 숨기는 것은 설정과 상관없이 트레이로만 남기는 것이다. 작업표시줄에서도 치우고 싶을 때 쓴다.
 /// 더블클릭은 클릭 두 번으로 들어오므로, 바로 앞 클릭에 붙어 온 것은 무시한다. 안 그러면 열자마자 닫힌다.
 fn toggle_app(app: &AppHandle) {
     static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
@@ -735,6 +789,7 @@ fn get_snapshot(
         "oldestTodo": prs.iter().filter(|p| p.todo).map(|p| todo_since(p)).min().map(|since| model::age(now - since)),
         "muteLabel": mute_label(&engine),
         "onTop": mini.get().on_top,
+        "hideTo": if hides_to_taskbar() { "taskbar" } else { "tray" },
         "attention": attention.on.load(Ordering::SeqCst),
         "updateVersion": updates.available(),
         "updateInstalling": updates.installing(),
@@ -917,12 +972,10 @@ fn acknowledge(app: AppHandle) {
     acknowledge_attention(&app);
 }
 
-/// 막대를 트레이로 숨긴다.
+/// 작은 창의 "–": 설정에 따라 트레이로 숨기거나 작업표시줄로 최소화한다.
 #[tauri::command]
 fn hide_bar(app: AppHandle) {
-    if let Some(window) = app.get_webview_window(MINI) {
-        let _ = window.close();
-    }
+    hide_mini(&app);
 }
 
 /// 첫 설정 흐름이 어느 단계인지 고르는 데 쓴다.
@@ -949,6 +1002,10 @@ fn finish_setup(app: AppHandle) {
 #[tauri::command]
 fn mini_resize(app: AppHandle, height: f64) {
     let Some(window) = app.get_webview_window(MINI) else { return };
+    // 최소화된 동안에는 건드리지 않는다. 다시 올라오면 화면 쪽에서 한 번 더 부른다.
+    if window.is_minimized().unwrap_or(false) {
+        return;
+    }
     let scale = window.scale_factor().unwrap_or(1.0);
     // 테두리와 그림자를 뺀 안쪽 크기로 계산한다. 바깥 크기를 다시 넣으면 접고 펼 때마다 창이 커진다.
     let Ok(position) = window.outer_position() else { return };
@@ -1071,6 +1128,7 @@ fn save_settings(app: AppHandle, engine: tauri::State<'_, Engine>, mut config: c
         result.map_err(|e| format!("자동 실행 설정을 바꾸지 못했습니다: {e}"))?;
     }
     apply_theme(&app);
+    apply_hide_to(&app);
     engine.refresh_now();
     Ok(())
 }

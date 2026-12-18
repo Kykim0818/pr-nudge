@@ -20,7 +20,8 @@ pub const TEMPLATE: &str = r#"{
   "draftStaleDays": 10,
   "notifyBots": false,
   "showBarOnNews": true,
-  "theme": "system"
+  "theme": "system",
+  "hideTo": "tray"
 }
 "#;
 
@@ -106,6 +107,8 @@ pub struct Raw {
     pub show_bar_on_news: bool,
     /// "system"(OS를 따름), "light", "dark"
     pub theme: String,
+    /// 작은 창의 "–"를 눌렀을 때 가는 곳. "tray"(트레이로 숨김) 또는 "taskbar"(작업표시줄로 최소화)
+    pub hide_to: String,
     /// 컴퓨터를 켤 때 자동으로 시작할지. 설정 화면에서 한 번도 정하지 않았으면 없다.
     /// OS에 등록한 것과 따로 적어 두는 이유: 설치 파일로 새 버전을 올리면 OS 쪽 등록이 지워진다.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -127,6 +130,7 @@ impl Default for Raw {
             notify_bots: false,
             show_bar_on_news: true,
             theme: "system".into(),
+            hide_to: "tray".into(),
             autostart: None,
         }
     }

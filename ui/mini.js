@@ -45,6 +45,7 @@ function renderBar() {
   updating = updating || snap.updateInstalling;
   renderUpdate();
   $('on-top').checked = snap.onTop;
+  $('hide').title = snap.hideTo === 'taskbar' ? '최소화' : '트레이로 숨기기';
   setAttention(snap.attention);
   // 상태 줄: 알림을 껐는지와, PR 목록을 마지막으로 전체 조회한 시각
   const muted = !!snap.muteLabel;
@@ -190,6 +191,8 @@ listen('update-state', (e) => {
 });
 $('toggle').addEventListener('click', toggle);
 $('hide').addEventListener('click', () => invoke('hide_bar'));
+// 작업표시줄에서 다시 올라오면 그사이 바뀐 내용에 맞춰 창 높이를 다시 잡는다
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fit(); });
 $('to-overview').addEventListener('click', () => invoke('open_overview'));
 $('on-top').addEventListener('change', () => invoke('set_always_on_top', { onTop: $('on-top').checked }));
 $('headline').parentElement.addEventListener('dblclick', toggle);
