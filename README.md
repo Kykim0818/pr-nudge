@@ -42,7 +42,7 @@ npx tauri build
 
 ### GitHub Actions로 빌드
 
-저장소를 포크한 뒤 Actions 탭에서 `build` 워크플로를 수동 실행하면 Windows 설치 파일(`.exe`)과 macOS 디스크 이미지(`.dmg`)가 아티팩트로 올라옵니다.
+저장소를 포크한 뒤 Actions 탭에서 `build` 워크플로를 수동 실행하면 Windows 설치 파일(`.exe`)과 macOS 디스크 이미지(`.dmg`)가 아티팩트로 올라옵니다. 업데이트 파일에 서명하므로, 포크에서는 `npx tauri signer generate`로 자신의 키를 만들어 공개 키를 `tauri.conf.json`의 `plugins.updater.pubkey`에 넣고, 비밀 키를 저장소 비밀값 `TAURI_SIGNING_PRIVATE_KEY`로 등록해야 합니다. 버전 태그(`v0.17.0`)를 푸시하면 `release` 워크플로가 두 OS의 설치 파일을 초안 릴리스에 올립니다.
 
 ### 설치할 때
 

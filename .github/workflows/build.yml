@@ -33,6 +33,10 @@ jobs:
       - run: npm install --no-fund --no-audit
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: npx tauri build ${{ matrix.args }}
+        env:
+          # The updater artifacts are signed, so the build needs the signing key.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
       - uses: actions/upload-artifact@v4
         with:
           name: pr-nudge-${{ matrix.name }}
