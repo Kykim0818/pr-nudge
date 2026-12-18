@@ -20,12 +20,12 @@
 
 ## 내려받기
 
-**[최신 버전 내려받기](https://github.com/Kykim0818/pr-nudge/releases/latest)**
-
-| OS | 받을 파일 | 상태 |
+| OS | 설치 파일 | 상태 |
 |---|---|---|
-| Windows 10 / 11 | `PR.Nudge_버전_x64-setup.exe` | 사용 중 |
-| macOS | `PR.Nudge_버전_universal.dmg` | 빌드는 되는데 아직 실제로 써 보지는 못했습니다 |
+| Windows 10 / 11 | [PR-Nudge-Setup.exe](https://github.com/Kykim0818/pr-nudge/releases/latest/download/PR-Nudge-Setup.exe) | 사용 중 |
+| macOS | [PR-Nudge.dmg](https://github.com/Kykim0818/pr-nudge/releases/latest/download/PR-Nudge.dmg) | 빌드는 되는데 아직 실제로 써 보지는 못했습니다 |
+
+항상 최신 버전이 받아집니다. 이전 버전과 바뀐 내용은 [릴리스 목록](https://github.com/Kykim0818/pr-nudge/releases)에 있습니다.
 
 - **Windows**: 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보** → **실행**을 누르세요.
 - **macOS**: 응용 프로그램 폴더로 옮긴 뒤 처음 한 번만 `xattr -cr "/Applications/PR Nudge.app"`을 실행하세요.
@@ -38,6 +38,10 @@
 2. **볼 저장소 고르기**: 목록에서 하나 이상 고르면 작은 창이 뜹니다.
 
 숫자는 **확인할 PR**(리뷰 요청, 내 PR의 CI 실패·변경 요청·새 댓글, 머지 가능 등)과 **기다리는 PR**(내 PR 중 리뷰어 차례인 것)입니다.
+
+## 버그와 제안
+
+[Issues](https://github.com/Kykim0818/pr-nudge/issues)에 남겨 주세요. 앱 버전(설정 > 기타)과 OS를 함께 적어 주시면 도움이 됩니다.
 
 ## 더 알아보기
 
@@ -168,8 +172,6 @@ Windows는 트레이 아이콘을 `^` 안에 숨겨 두는 경우가 많습니�
 | 트레이 아이콘이 안 보임 | 작업표시줄의 `^` 안에 있습니다. 밖으로 끌어내 두세요 |
 
 저장소당 최근 열린 PR 100건까지 읽습니다. 화면은 한국어만 있습니다.
-
-버그나 제안은 [Issues](https://github.com/Kykim0818/pr-nudge/issues)에 남겨 주세요. 앱 버전(설정 > 기타)과 OS를 함께 적어 주시면 도움이 됩니다.
 
 **제거**: Windows는 설정 > 앱에서 PR Nudge를 제거하고, macOS는 응용 프로그램 폴더에서 앱을 지웁니다. 설정 파일은 남으니 함께 지우려면 위 "설정"의 폴더를 지우세요. GitHub CLI 없이 로그인했다면 제거하기 전에 설정에서 로그아웃하세요. 저장된 토큰도 지워집니다.
 

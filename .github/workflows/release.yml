@@ -49,3 +49,18 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+      # The README links to releases/latest/download/<name>, which needs a file
+      # name without the version in it. Upload a copy of each installer under
+      # a fixed name next to the versioned one.
+      - name: Upload installers under fixed names
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp src-tauri/target/release/bundle/nsis/*-setup.exe PR-Nudge-Setup.exe
+            gh release upload "${{ github.ref_name }}" PR-Nudge-Setup.exe --clobber
+          else
+            cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg PR-Nudge.dmg
+            gh release upload "${{ github.ref_name }}" PR-Nudge.dmg --clobber
+          fi
