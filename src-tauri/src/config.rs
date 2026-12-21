@@ -211,12 +211,14 @@ impl Config {
             NaiveTime::parse_from_str(s, "%H:%M")
                 .unwrap_or_else(|_| NaiveTime::from_hms_opt(fallback.0, fallback.1, 0).unwrap())
         };
+        // 연습 모드는 기다리지 않고 볼 수 있게 짧은 주기를 허용한다
+        let (min_poll, min_remind) = if crate::practice::active() { (3, 1) } else { (60, 5) };
         Config {
             repos,
             bad_repos,
-            poll_seconds: raw.poll_seconds.max(60),
+            poll_seconds: raw.poll_seconds.max(min_poll),
             refresh_minutes: raw.refresh_minutes.max(1),
-            remind_minutes: raw.remind_minutes.max(5),
+            remind_minutes: raw.remind_minutes.max(min_remind),
             work_days: raw.work_days.iter().map(|d| d % 7).collect(),
             work_start: time(&raw.work_start, (9, 0)),
             work_end: time(&raw.work_end, (18, 0)),

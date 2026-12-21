@@ -6,6 +6,7 @@ mod config;
 mod engine;
 mod github;
 mod model;
+mod practice;
 mod update;
 
 use engine::{Engine, Notice, Sink, Snapshot};
@@ -586,6 +587,15 @@ fn build_menu(app: &AppHandle, snapshot: &Snapshot) -> tauri::Result<Menu<tauri:
     if let Some(version) = app.state::<update::Updates>().available() {
         menu.append(&MenuItem::with_id(app, "update", format!("새 버전 {version} 설치"), true, None::<&str>)?)?;
     }
+    if let Some(current) = practice::current() {
+        let scenarios = Submenu::with_id(app, "practice", format!("연습 상황: {}", current.label()), true)?;
+        for s in practice::Scenario::ALL {
+            let label = format!("{} — {}", s.label(), s.hint());
+            scenarios.append(&CheckMenuItem::with_id(app, format!("practice:{}", s.id()), label, true, s == current, None::<&str>)?)?;
+        }
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+        menu.append(&scenarios)?;
+    }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?)?;
     Ok(menu)
@@ -605,6 +615,10 @@ fn update_tray(app: &AppHandle) {
         Some(_) => format!("PR Nudge · 확인할 PR {count} · 기다리는 PR {}", snapshot.waiting_count()),
         None => "PR Nudge · 불러오는 중".to_string(),
     };
+    let tip = match practice::current() {
+        Some(scenario) => format!("[연습: {}] {tip}", scenario.label()),
+        None => tip,
+    };
     let _ = tray.set_tooltip(Some(tip));
     update_taskbar(app, &snapshot);
     if let Ok(menu) = build_menu(app, &snapshot) {
@@ -620,6 +634,15 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
     if let Some(length) = id.strip_prefix("mute:") {
         set_mute(app, Some(length.parse().ok()));
+        return;
+    }
+    if let Some(scenario) = id.strip_prefix("practice:").and_then(practice::Scenario::from_id) {
+        // 같은 상황을 다시 골라도 처음부터 다시 시작한다
+        let engine = app.state::<Engine>();
+        practice::start(scenario);
+        engine.forget();
+        engine.reset_auth();
+        refresh_tray(app);
         return;
     }
     match id {
@@ -676,7 +699,7 @@ impl Sink for AppSink {
             .app
             .notification()
             .builder()
-            .title(clip(&notice.title, 62))
+            .title(clip(&format!("{}{}", if practice::active() { "[연습] " } else { "" }, notice.title), 62))
             .body(clip(&notice.body, 250))
             .extra("url", notice.url.unwrap_or_default())
             .show();
@@ -796,6 +819,7 @@ fn get_snapshot(
         "muteLabel": mute_label(&engine),
         "onTop": mini.get().on_top,
         "hideTo": if hides_to_taskbar() { "taskbar" } else { "tray" },
+        "practice": practice::current().map(|s| s.label()),
         "attention": attention.on.load(Ordering::SeqCst),
         "updateVersion": updates.available(),
         "updateInstalling": updates.installing(),
@@ -935,6 +959,9 @@ fn login_cancel(login: tauri::State<'_, LoginState>) {
 /// 로그아웃한다. GitHub CLI 로그인을 쓰고 있었다면 CLI에서도 로그아웃되고, 앱에 저장한 토큰도 지운다.
 #[tauri::command(async)]
 fn logout(engine: tauri::State<'_, Engine>) -> Result<(), String> {
+    if practice::active() {
+        return Err("연습 모드에서는 로그아웃할 수 없습니다.".to_string());
+    }
     let result = match auth::current() {
         Some((_, auth::Source::Gh)) => auth::gh_logout(engine.snapshot().login.as_deref()),
         _ => Ok(()),
@@ -1083,7 +1110,7 @@ async fn look_for_update(app: &AppHandle) -> Result<Option<String>, String> {
 
 /// 사람이 창을 띄울 때 부른다. 마지막 확인에서 한 시간이 지났으면 새 버전이 있는지 다시 본다.
 fn check_update_on_open(app: &AppHandle) {
-    if cfg!(debug_assertions) || !app.state::<update::Updates>().stale(update::CHECK_ON_OPEN_AFTER) {
+    if cfg!(debug_assertions) || practice::active() || !app.state::<update::Updates>().stale(update::CHECK_ON_OPEN_AFTER) {
         return;
     }
     let app = app.clone();
@@ -1129,7 +1156,8 @@ fn save_settings(app: AppHandle, engine: tauri::State<'_, Engine>, mut config: c
     config.autostart = Some(autostart);
     config::save_raw(config)?;
     let auto = app.autolaunch();
-    if auto.is_enabled().unwrap_or(false) != autostart {
+    // 연습 모드에서 바꾼 설정이 실제 자동 실행 등록을 건드리지 않게 한다
+    if !practice::active() && auto.is_enabled().unwrap_or(false) != autostart {
         let result = if autostart { auto.enable() } else { auto.disable() };
         result.map_err(|e| format!("자동 실행 설정을 바꾸지 못했습니다: {e}"))?;
     }
@@ -1179,8 +1207,14 @@ fn print_once() -> i32 {
 }
 
 fn main() {
-    config::ensure_file();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // 연습 모드: GitHub 대신 정해 둔 상황을 재생한다. 설정 폴더를 바꾸므로 설정을 읽기 전에 정한다.
+    if let Some(arg) = args.iter().find(|a| a.as_str() == "--practice" || a.starts_with("--practice=")) {
+        let wanted = arg.strip_prefix("--practice=").unwrap_or("request");
+        practice::prepare_dir();
+        practice::start(practice::Scenario::from_id(wanted).unwrap_or(practice::Scenario::Request));
+    }
+    config::ensure_file();
     if args.iter().any(|a| a == "--once") {
         std::process::exit(print_once());
     }
@@ -1188,9 +1222,13 @@ fn main() {
     let autostarted = args.iter().any(|a| a == AUTOSTART_FLAG);
     let settings_at_start = args.iter().any(|a| a == "--settings");
 
-    let app = tauri::Builder::default()
-        // 이미 실행 중이면 새로 띄우지 않고 기존 인스턴스의 창을 연다
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_app(app)))
+    let mut builder = tauri::Builder::default();
+    // 이미 실행 중이면 새로 띄우지 않고 기존 인스턴스의 창을 연다.
+    // 연습 모드는 평소 쓰는 PR Nudge 옆에 따로 켜야 하므로 이 검사를 하지 않는다.
+    if !practice::active() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_app(app)));
+    }
+    let app = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -1281,14 +1319,14 @@ fn main() {
             // 선택을 적어 둔 적이 없으면(이전 버전의 설정) 지금 등록돼 있는지를 따른다.
             let auto = app.autolaunch();
             let wanted = config::load_raw().ok().and_then(|c| c.autostart);
-            if wanted.unwrap_or_else(|| auto.is_enabled().unwrap_or(false)) {
+            if !practice::active() && wanted.unwrap_or_else(|| auto.is_enabled().unwrap_or(false)) {
                 let _ = auto.enable();
             }
 
             apply_theme(&handle);
 
             // 새 버전이 있는지 가끔 확인한다. 개발 중인 빌드는 확인하지 않는다.
-            if !cfg!(debug_assertions) {
+            if !cfg!(debug_assertions) && !practice::active() {
                 let checker = handle.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(update::FIRST_CHECK);

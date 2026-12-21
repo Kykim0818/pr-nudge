@@ -5,6 +5,7 @@ use crate::auth::NEED_LOGIN;
 use crate::config::{self, Config};
 use crate::github::{GitHub, NO_ACCESS_APP};
 use crate::model::{self, clip, PullRequest, Turn};
+use crate::practice;
 use chrono::{DateTime, Duration, Local, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -141,6 +142,15 @@ impl Engine {
         self.refresh_now();
     }
 
+    /// 알림 기록을 모두 잊는다. 연습 모드에서 상황을 바꿀 때 쓴다.
+    pub fn forget(&self) {
+        let mut states = lock(&self.inner.states);
+        states.saved.prs.clear();
+        states.saved.mute_until = None;
+        states.held.clear();
+        save_state(&states.saved);
+    }
+
     /// 이 PR의 알림을 내일 0시까지 끈다.
     pub fn snooze(&self, key: &str) {
         let mut states = lock(&self.inner.states);
@@ -252,7 +262,7 @@ impl Worker {
                 }
                 Err(message) => {
                     self.publish_error(message);
-                    60
+                    if practice::active() { 3 } else { 60 }
                 }
             };
             let mut force = lock(&self.inner.force);
@@ -473,7 +483,7 @@ impl Worker {
     /// 지금 내보낼 알림을 고르고, 알렸다는 기록을 남긴다.
     fn due_notices(&self) -> Vec<Notice> {
         let mut out: Vec<Notice> = Vec::new();
-        if !self.cfg.is_work_time(Local::now()) {
+        if !practice::working().unwrap_or_else(|| self.cfg.is_work_time(Local::now())) {
             return out;
         }
         let now = Utc::now();

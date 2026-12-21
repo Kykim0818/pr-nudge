@@ -3,6 +3,7 @@
 use crate::auth::{self, Source, NEED_LOGIN};
 use crate::config::RepoRef;
 use crate::model::{clip, PendingReviewer, PullRequest, Review, Turn};
+use crate::practice;
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -107,7 +108,8 @@ impl GitHub {
             login: None,
             teams: HashSet::new(),
             rate_remaining: None,
-            poll_interval_hint: 60,
+            // 연습 모드는 상황이 초 단위로 바뀌므로 자주 본다
+            poll_interval_hint: if practice::active() { 3 } else { 60 },
         })
     }
 
@@ -187,6 +189,12 @@ impl GitHub {
 
     /// 내 계정과 소속 팀을 읽는다. 팀 단위 리뷰 요청을 판별하는 데 쓴다.
     pub fn load_identity(&mut self) -> Result<(), String> {
+        if practice::active() {
+            practice::check()?;
+            self.login = Some(practice::ME.to_string());
+            self.source = Some(Source::App);
+            return Ok(());
+        }
         let data = self.graphql("query { viewer { login } }", Value::Null)?;
         let login = data["viewer"]["login"].as_str().ok_or("계정 정보를 읽지 못했습니다.")?.to_string();
 
@@ -213,6 +221,10 @@ impl GitHub {
 
     /// 알림함에 변화가 있는지 조건부 요청으로 확인한다. 변화가 없으면(304) 호출 한도를 쓰지 않는다.
     pub fn notifications_changed(&mut self) -> Result<bool, String> {
+        if practice::active() {
+            practice::check()?;
+            return Ok(true);
+        }
         let since = self.notifications_last_modified.clone();
         let resp = self.send("GET", &format!("{API}/notifications?per_page=1"), None, since.as_deref())?;
         if let Some(hint) = resp.poll_interval.filter(|h| *h > 0) {
@@ -229,6 +241,9 @@ impl GitHub {
 
     /// 저장소의 열린 PR을 읽는다. 두 번째 값은 100건을 넘어 잘렸는지 여부.
     pub fn fetch_repo(&mut self, repo: &RepoRef) -> Result<(Vec<PullRequest>, bool), String> {
+        if practice::active() {
+            return Ok((practice::prs(&repo.full(), Utc::now()), false));
+        }
         let data = self.graphql(REPO_QUERY, json!({ "owner": repo.owner, "name": repo.name }))?;
         let prs = &data["repository"]["pullRequests"];
         if prs.is_null() {
@@ -336,6 +351,9 @@ impl GitHub {
 /// 로그인한 계정이 접근할 수 있는 저장소. 최근에 푸시된 순서. 설정 화면에서 골라 추가하는 데 쓴다.
 pub fn list_repos() -> Result<Vec<Value>, String> {
     const QUERY: &str = "query($after: String) { viewer { repositories(first: 100, after: $after,         affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER],         orderBy: {field: PUSHED_AT, direction: DESC}) { nodes { nameWithOwner isPrivate isArchived } pageInfo { hasNextPage endCursor } } } }";
+    if practice::active() {
+        return Ok(practice::REPOS.iter().map(|name| json!({ "name": name, "private": false })).collect());
+    }
     let mut gh = GitHub::new()?;
     let mut repos = Vec::new();
     let mut after = Value::Null;

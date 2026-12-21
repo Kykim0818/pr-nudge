@@ -54,7 +54,9 @@ function renderBar() {
   if (muted) $('mute').append(el('span', '', snap.muteLabel));
   $('mute').title = muted ? '알림 다시 켜기' : '알림 잠시 끄기';
   if (muted) menuOpen = false;
-  $('checked').textContent = snap.updated ? `${snap.updated} 확인` : '';
+  // 연습 모드에서는 가짜 PR을 진짜로 착각하지 않게 어떤 상황인지 늘 보여 준다
+  const checked = snap.updated ? `${snap.updated} 확인` : '';
+  $('checked').textContent = snap.practice ? `연습: ${snap.practice}${checked ? ' · ' + checked : ''}` : checked;
   if (needsSetup()) {
     ring.className = 'off';
     ring.textContent = '!';

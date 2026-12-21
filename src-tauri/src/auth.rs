@@ -225,6 +225,10 @@ pub fn clear_token() {
 
 /// 쓸 수 있는 토큰과 그 출처. gh CLI를 먼저 본다.
 pub fn current() -> Option<(String, Source)> {
+    if crate::practice::active() {
+        // 연습 모드는 실제 계정을 쓰지 않는다
+        return (!crate::practice::logged_out()).then(|| ("practice".to_string(), Source::App));
+    }
     gh_token()
         .map(|t| (t, Source::Gh))
         .or_else(|| stored_token().map(|t| (t, Source::App)))
