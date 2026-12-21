@@ -463,8 +463,18 @@ impl Worker {
 
     /// 근무 시간에만 알린다. 그 외 시간에 생긴 소식은 held에 쌓였다가 다음 근무 시간에 나간다.
     fn remind(&self) {
+        // 알림은 상태 잠금을 놓은 뒤에 내보낸다. 알림을 받는 쪽(창과 트레이)은 화면 스레드를 기다리고,
+        // 화면 스레드는 같은 잠금으로 상태를 읽으므로, 잡은 채로 내보내면 서로 기다리며 앱이 멈춘다.
+        for notice in self.due_notices() {
+            self.emit(notice);
+        }
+    }
+
+    /// 지금 내보낼 알림을 고르고, 알렸다는 기록을 남긴다.
+    fn due_notices(&self) -> Vec<Notice> {
+        let mut out: Vec<Notice> = Vec::new();
         if !self.cfg.is_work_time(Local::now()) {
-            return;
+            return out;
         }
         let now = Utc::now();
         let snapshot = lock(&self.inner.snapshot).clone();
@@ -472,17 +482,15 @@ impl Worker {
         let states = &mut *guard;
         // 사용자가 알림을 잠시 껐으면 근무 시간 밖과 똑같이 쌓아 두기만 한다
         if states.saved.mute_until.is_some_and(|until| until > now) {
-            return;
+            return out;
         }
 
         let held = std::mem::take(&mut states.held);
         if held.len() > 3 {
             let titles: Vec<&str> = held.iter().take(3).map(|n| n.title.as_str()).collect();
-            self.emit(Notice { title: format!("내 PR 소식 {}건", held.len()), body: titles.join("\n"), url: None });
+            out.push(Notice { title: format!("내 PR 소식 {}건", held.len()), body: titles.join("\n"), url: None });
         } else {
-            for notice in held {
-                self.emit(notice);
-            }
+            out.extend(held);
         }
 
         let mut fresh: Vec<&PullRequest> = Vec::new(); // 아직 한 번도 알리지 않은 요청
@@ -515,12 +523,12 @@ impl Worker {
         } else if timer_due {
             pending
         } else {
-            return;
+            return out;
         };
 
         if let [pr] = target.as_slice() {
             let label = if pr.re_requested { "재리뷰 요청" } else { "리뷰 요청" };
-            self.emit(Notice {
+            out.push(Notice {
                 title: format!("{label} · {}", pr.key()),
                 body: format!("{}\n{} · {}", pr.title, pr.author, pr.status),
                 url: Some(pr.url.clone()),
@@ -530,7 +538,7 @@ impl Worker {
             if target.len() > 3 {
                 lines.push(format!("외 {}건", target.len() - 3));
             }
-            self.emit(Notice { title: format!("내 리뷰를 기다리는 PR {}건", target.len()), body: lines.join("\n"), url: None });
+            out.push(Notice { title: format!("내 리뷰를 기다리는 PR {}건", target.len()), body: lines.join("\n"), url: None });
         }
 
         for pr in &target {
@@ -539,5 +547,47 @@ impl Worker {
             }
         }
         save_state(&states.saved);
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// 알림을 받는 쪽이 엔진의 상태를 다시 읽는 Sink. 실제 앱에서는 화면 스레드가 그렇게 한다.
+    struct Reentrant {
+        engine: Engine,
+        seen: Mutex<usize>,
+    }
+
+    impl Sink for Reentrant {
+        fn notify(&self, _notice: Notice) {
+            let _ = self.engine.muted_until();
+            *lock(&self.seen) += 1;
+        }
+        fn updated(&self) {}
+    }
+
+    /// 상태 잠금을 잡은 채로 알림을 내보내면, 알림을 받은 쪽이 상태를 읽으려는 순간 서로 기다리며 멈춘다.
+    #[test]
+    fn notices_go_out_after_the_state_lock_is_released() {
+        let engine = Engine::new();
+        lock(&engine.inner.states).held.push(Notice { title: "소식".into(), body: "내용".into(), url: None });
+        let sink = Arc::new(Reentrant { engine: engine.clone(), seen: Mutex::new(0) });
+
+        let mut worker = Worker::new(engine.inner.clone(), Some(sink.clone()));
+        worker.cfg.work_days = (0..7).collect();
+        worker.cfg.work_start = chrono::NaiveTime::MIN;
+        worker.cfg.work_end = chrono::NaiveTime::from_hms_opt(23, 59, 59).expect("올바른 시각");
+
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            worker.remind();
+            let _ = done.send(());
+        });
+        assert!(wait.recv_timeout(Duration::from_secs(5)).is_ok(), "알림을 내보내다가 멈췄다");
+        assert_eq!(*lock(&sink.seen), 1);
     }
 }

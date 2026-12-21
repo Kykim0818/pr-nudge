@@ -662,10 +662,16 @@ struct AppSink {
 
 impl Sink for AppSink {
     fn notify(&self, notice: Notice) {
-        start_attention(&self.app);
-        if config::load_raw().map(|c| c.show_bar_on_news).unwrap_or(true) {
-            show_mini_quietly(&self.app);
-        }
+        // 창과 트레이를 건드리는 일은 화면 스레드에 맡기고 기다리지 않는다.
+        // 조회 스레드가 화면 스레드의 답을 기다리면, 화면 스레드가 엔진을 읽는 순간과 겹칠 때 앱이 멈춘다.
+        let show = config::load_raw().map(|c| c.show_bar_on_news).unwrap_or(true);
+        let app = self.app.clone();
+        let _ = self.app.run_on_main_thread(move || {
+            start_attention(&app);
+            if show {
+                show_mini_quietly(&app);
+            }
+        });
         let _ = self
             .app
             .notification()
