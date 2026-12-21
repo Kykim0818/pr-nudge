@@ -81,7 +81,11 @@ fn tray_icon(count: usize, error: bool) -> &'static [u8] {
 /// 브라우저로 여는 주소는 github.com의 https 주소로 제한한다.
 fn open_url(app: &AppHandle, url: &str) {
     if url.starts_with("https://github.com/") {
-        let _ = app.opener().open_url(url, None::<&str>);
+        // 브라우저를 띄우는 데 시간이 걸려도 화면이 굳지 않게 다른 스레드에서 연다
+        let (app, url) = (app.clone(), url.to_string());
+        std::thread::spawn(move || {
+            let _ = app.opener().open_url(url, None::<&str>);
+        });
     }
 }
 
@@ -1103,7 +1107,8 @@ async fn look_for_update(app: &AppHandle) -> Result<Option<String>, String> {
     let before = app.state::<update::Updates>().available();
     let found = update::check(app).await?;
     if found != before {
-        update_tray(app);
+        // 여기는 화면 스레드가 아니다. 트레이는 화면 스레드에 맡기고 기다리지 않는다.
+        refresh_tray(app);
         let _ = app.emit("snapshot-updated", ());
     }
     Ok(found)

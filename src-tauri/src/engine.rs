@@ -626,6 +626,7 @@ mod tests {
         fn readable(&self) {
             assert!(self.engine.inner.states.try_lock().is_ok(), "상태 잠금을 잡은 채로 바깥에 알렸다");
             assert!(self.engine.inner.snapshot.try_lock().is_ok(), "스냅샷 잠금을 잡은 채로 바깥에 알렸다");
+            assert!(self.engine.inner.force.try_lock().is_ok(), "새로고침 잠금을 잡은 채로 바깥에 알렸다");
         }
     }
 
