@@ -64,3 +64,21 @@ jobs:
             cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg PR-Nudge.dmg
             gh release upload "${{ github.ref_name }}" PR-Nudge.dmg --clobber
           fi
+      # Starts the built app in practice mode, one scenario at a time, and checks
+      # that its windows keep answering (scripts/smoke.ps1). For now a failure
+      # only shows up as a warning and in the run summary: the release is a
+      # draft, so read this result before publishing it. Once the check has
+      # proved stable on the runner, drop continue-on-error to make it blocking.
+      - name: Check the app does not hang
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke.ps1 -Exe src-tauri\target\release\pr-nudge.exe 2>&1 | Tee-Object -FilePath smoke.log
+          $code = $LASTEXITCODE
+          "### Hang check`n" + '```' + "`n" + (Get-Content smoke.log -Raw) + "`n" + '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if ($code -ne 0) {
+            Write-Host "::warning title=Hang check failed::The app hung or did not start in practice mode. Do not publish this release before looking at the log."
+            exit $code
+          }
