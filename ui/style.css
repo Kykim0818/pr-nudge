@@ -208,9 +208,9 @@ main.settings h3 { font-size: 13px; margin: 0 0 12px; }
 .set .item { display: flex; align-items: center; gap: 16px; min-height: 30px; padding: 9px 0; border-top: 1px solid var(--line); }
 .set .item:first-child { border-top: 0; padding-top: 0; }
 .set .item:last-child { padding-bottom: 0; }
-.set .name { flex: 1; min-width: 0; }
+.set .name { flex: 0 1 auto; min-width: 0; }
 .set .name small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.set .ctl { flex: none; display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.set .ctl { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .set .ctl input[type="number"] { width: 64px; text-align: right; }
 /* 켜고 끄는 스위치. 체크박스는 보이지 않게 두고 키보드로는 그대로 쓸 수 있게 한다. */
 .tg { display: block; position: relative; cursor: pointer; }
