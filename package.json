@@ -2,7 +2,7 @@
   "name": "pr-nudge",
   "private": true,
   "license": "MIT",
-  "version": "0.17.4",
+  "version": "0.17.5",
   "scripts": {
     "tauri": "tauri",
     "build": "tauri build"
