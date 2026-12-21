@@ -242,7 +242,7 @@ impl GitHub {
     /// 저장소의 열린 PR을 읽는다. 두 번째 값은 100건을 넘어 잘렸는지 여부.
     pub fn fetch_repo(&mut self, repo: &RepoRef) -> Result<(Vec<PullRequest>, bool), String> {
         if practice::active() {
-            return Ok((practice::prs(&repo.full(), Utc::now()), false));
+            return Ok((practice::prs(&repo.full(), crate::clock::now()), false));
         }
         let data = self.graphql(REPO_QUERY, json!({ "owner": repo.owner, "name": repo.name }))?;
         let prs = &data["repository"]["pullRequests"];

@@ -2,6 +2,7 @@
 //! 대기는 조건 변수의 타임아웃으로 하므로 쉬는 동안 CPU를 쓰지 않는다.
 
 use crate::auth::NEED_LOGIN;
+use crate::clock;
 use crate::config::{self, Config};
 use crate::github::{GitHub, NO_ACCESS_APP};
 use crate::model::{self, clip, PullRequest, Turn};
@@ -161,7 +162,7 @@ impl Engine {
     /// 모든 알림을 잠시 끈다. minutes가 없으면 내일 0시까지. 그동안 생긴 소식은 풀릴 때 한 번에 나간다.
     pub fn mute(&self, minutes: Option<i64>) {
         let until = match minutes {
-            Some(m) => Some(Utc::now() + Duration::minutes(m.clamp(1, 24 * 60))),
+            Some(m) => Some(clock::now() + Duration::minutes(m.clamp(1, 24 * 60))),
             None => tomorrow_midnight(),
         };
         let mut states = lock(&self.inner.states);
@@ -180,7 +181,7 @@ impl Engine {
 
     /// 알림이 꺼져 있으면 풀리는 시각.
     pub fn muted_until(&self) -> Option<DateTime<Utc>> {
-        lock(&self.inner.states).saved.mute_until.filter(|until| *until > Utc::now())
+        lock(&self.inner.states).saved.mute_until.filter(|until| *until > clock::now())
     }
 
     pub fn is_snoozed(&self, key: &str) -> bool {
@@ -189,7 +190,7 @@ impl Engine {
             .prs
             .get(key)
             .and_then(|s| s.snooze_until)
-            .is_some_and(|until| until > Utc::now())
+            .is_some_and(|until| until > clock::now())
     }
 
     /// 알림·상태 저장 없이 한 번만 조회한다(--once).
@@ -203,7 +204,7 @@ impl Engine {
 }
 
 fn tomorrow_midnight() -> Option<DateTime<Utc>> {
-    (Local::now() + Duration::days(1))
+    (clock::local() + Duration::days(1))
         .date_naive()
         .and_hms_opt(0, 0, 0)
         .and_then(|t| t.and_local_timezone(Local).earliest())
@@ -233,11 +234,13 @@ struct Worker {
     last_refresh: Option<DateTime<Utc>>,
     /// 로그인 필요 알림을 이미 띄웠는지. 로그인될 때까지 한 번만 알린다.
     login_notified: bool,
+    /// 아직 한 번도 조회에 성공하지 못했다
+    first: bool,
 }
 
 impl Worker {
     fn new(inner: Arc<Inner>, sink: Option<Arc<dyn Sink>>) -> Worker {
-        Worker { inner, sink, gh: None, cfg: Config::default(), cfg_stamp: None, last_refresh: None, login_notified: false }
+        Worker { inner, sink, gh: None, cfg: Config::default(), cfg_stamp: None, last_refresh: None, login_notified: false, first: true }
     }
 
     fn ensure_client(&mut self) -> Result<&mut GitHub, String> {
@@ -252,25 +255,29 @@ impl Worker {
     }
 
     fn run(mut self) {
-        let mut first = true;
         while !self.inner.stop.load(Ordering::SeqCst) {
-            let wait_seconds = match self.tick(first) {
-                Ok(seconds) => {
-                    first = false;
-                    self.login_notified = false;
-                    seconds
-                }
-                Err(message) => {
-                    self.publish_error(message);
-                    if practice::active() { 3 } else { 60 }
-                }
-            };
+            let wait_seconds = self.step();
             let mut force = lock(&self.inner.force);
             if !*force {
                 let timeout = std::time::Duration::from_secs(wait_seconds);
                 force = self.inner.wake.wait_timeout(force, timeout).unwrap_or_else(|e| e.into_inner()).0;
             }
             drop(force);
+        }
+    }
+
+    /// 한 주기를 돌고 실패하면 화면에 알린다. 다음 주기까지 기다릴 초를 돌려준다.
+    fn step(&mut self) -> u64 {
+        match self.tick(self.first) {
+            Ok(seconds) => {
+                self.first = false;
+                self.login_notified = false;
+                seconds
+            }
+            Err(message) => {
+                self.publish_error(message);
+                if practice::active() { 3 } else { 60 }
+            }
         }
     }
 
@@ -288,7 +295,7 @@ impl Worker {
 
         // 한도가 얼마 안 남으면 전체 갱신을 느리게 한다
         let refresh_minutes = if rate_low { self.cfg.refresh_minutes * 4 } else { self.cfg.refresh_minutes };
-        let overdue = self.last_refresh.is_none_or(|t| (Utc::now() - t).num_minutes() >= refresh_minutes);
+        let overdue = self.last_refresh.is_none_or(|t| (clock::now() - t).num_minutes() >= refresh_minutes);
         let forced = std::mem::take(&mut *lock(&self.inner.force));
 
         if first || changed || forced || config_changed || overdue {
@@ -345,7 +352,7 @@ impl Worker {
 
     fn refresh(&mut self, track: bool) {
         let prev = lock(&self.inner.snapshot).clone();
-        let now = Utc::now();
+        let now = clock::now();
         let cfg = self.cfg.clone();
         let Some(gh) = self.gh.as_mut() else { return };
         let me = gh.login.clone().unwrap_or_default();
@@ -381,7 +388,7 @@ impl Worker {
             }
         }
 
-        snap.updated = Some(Local::now());
+        snap.updated = Some(clock::local());
         snap.rate_remaining = gh.rate_remaining;
         snap.login = Some(me);
         snap.auth = gh.source.map(|s| s.label());
@@ -483,10 +490,10 @@ impl Worker {
     /// 지금 내보낼 알림을 고르고, 알렸다는 기록을 남긴다.
     fn due_notices(&self) -> Vec<Notice> {
         let mut out: Vec<Notice> = Vec::new();
-        if !practice::working().unwrap_or_else(|| self.cfg.is_work_time(Local::now())) {
+        if !practice::working().unwrap_or_else(|| self.cfg.is_work_time(clock::local())) {
             return out;
         }
-        let now = Utc::now();
+        let now = clock::now();
         let snapshot = lock(&self.inner.snapshot).clone();
         let mut guard = lock(&self.inner.states);
         let states = &mut *guard;
@@ -599,5 +606,268 @@ mod tests {
         });
         assert!(wait.recv_timeout(Duration::from_secs(5)).is_ok(), "알림을 내보내다가 멈췄다");
         assert_eq!(*lock(&sink.seen), 1);
+    }
+
+    // ── 시나리오 테스트 ──────────────────────────────────────────────
+    // 연습 모드의 상황을 가짜 GitHub로 삼고 시계를 직접 돌려서, 실제 앱이 도는 주기 그대로
+    // 엔진을 돌린다. 몇 분에 걸친 흐름(다시 알림, 근무 시간, 오류 복구)을 기다리지 않고 확인한다.
+
+    use crate::practice::Scenario;
+    use chrono::TimeZone;
+    use std::sync::atomic::AtomicUsize;
+
+    /// 받은 알림을 적어 둔다. 실제 앱의 화면 스레드처럼, 알림이나 갱신을 받는 순간 엔진의 상태를 읽을 수 있어야 한다.
+    struct Recorder {
+        engine: Engine,
+        notices: Mutex<Vec<Notice>>,
+    }
+
+    impl Recorder {
+        fn readable(&self) {
+            assert!(self.engine.inner.states.try_lock().is_ok(), "상태 잠금을 잡은 채로 바깥에 알렸다");
+            assert!(self.engine.inner.snapshot.try_lock().is_ok(), "스냅샷 잠금을 잡은 채로 바깥에 알렸다");
+        }
+    }
+
+    impl Sink for Recorder {
+        fn notify(&self, notice: Notice) {
+            self.readable();
+            lock(&self.notices).push(notice);
+        }
+        fn updated(&self) {
+            self.readable();
+        }
+    }
+
+    const ALWAYS: &str = practice::CONFIG;
+    /// 평일 9시부터 18시까지만 알리는 설정
+    const OFFICE_HOURS: &str = r#"{
+      "repos": ["acme/web", "acme/api"],
+      "pollSeconds": 3, "refreshMinutes": 1, "remindMinutes": 1,
+      "workDays": [1, 2, 3, 4, 5], "workStart": "09:00", "workEnd": "18:00"
+    }"#;
+
+    struct Sim {
+        engine: Engine,
+        worker: Worker,
+        sink: Arc<Recorder>,
+        began: DateTime<Utc>,
+        next_tick: DateTime<Utc>,
+        dir: std::path::PathBuf,
+    }
+
+    impl Sim {
+        /// 2026-12-21(월) `hms` 시각에 앱을 켠 것으로 시작한다.
+        fn start(scenario: Scenario, config: &str, hms: (u32, u32, u32)) -> Sim {
+            static SEQ: AtomicUsize = AtomicUsize::new(0);
+            let dir = std::env::temp_dir().join(format!("pr-nudge-sim-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::SeqCst)));
+            std::fs::create_dir_all(&dir).expect("테스트 폴더");
+            config::use_dir(dir.clone());
+
+            let began = Local.with_ymd_and_hms(2026, 12, 21, hms.0, hms.1, hms.2).single().expect("올바른 시각").with_timezone(&Utc);
+            clock::set(began);
+            // 연습 모드를 켠 뒤에 설정을 써야 짧은 주기가 허용된다
+            practice::start(scenario);
+            std::fs::write(config::config_path(), config).expect("설정 쓰기");
+
+            let engine = Engine::new();
+            let sink = Arc::new(Recorder { engine: engine.clone(), notices: Mutex::new(Vec::new()) });
+            let worker = Worker::new(engine.inner.clone(), Some(sink.clone()));
+            Sim { engine, worker, sink, began, next_tick: began, dir }
+        }
+
+        /// 시작한 지 `seconds`초가 될 때까지, 엔진이 스스로 정한 간격으로 주기를 돌린다.
+        fn run_to(&mut self, seconds: i64) {
+            let until = self.began + chrono::Duration::seconds(seconds);
+            while self.next_tick <= until {
+                clock::set(self.next_tick);
+                let wait = self.worker.step();
+                self.next_tick += chrono::Duration::seconds(wait as i64);
+            }
+        }
+
+        /// 지금 시각에 상황을 바꾼다. 트레이 메뉴에서 상황을 고른 것과 같다.
+        fn switch(&mut self, scenario: Scenario) {
+            practice::start(scenario);
+            self.engine.reset_auth();
+        }
+
+        fn titles(&self) -> Vec<String> {
+            lock(&self.sink.notices).iter().map(|n| n.title.clone()).collect()
+        }
+
+        fn bodies(&self) -> Vec<String> {
+            lock(&self.sink.notices).iter().map(|n| n.body.clone()).collect()
+        }
+
+        fn snap(&self) -> Arc<Snapshot> {
+            self.engine.snapshot()
+        }
+    }
+
+    impl Drop for Sim {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn a_review_request_is_announced_once_then_again_every_remind_interval() {
+        let mut sim = Sim::start(Scenario::Request, ALWAYS, (10, 0, 0));
+        sim.run_to(9);
+        assert!(sim.titles().is_empty(), "요청이 오기 전에는 조용하다");
+        assert_eq!(sim.snap().todo_count(), 0);
+
+        sim.run_to(15);
+        assert_eq!(sim.titles(), ["리뷰 요청 · acme/web#101"]);
+        assert_eq!(sim.snap().todo_count(), 1);
+
+        sim.run_to(69);
+        assert_eq!(sim.titles().len(), 1, "다시 알릴 때가 되기 전에는 한 번만 알린다");
+        sim.run_to(75);
+        assert_eq!(sim.titles().len(), 2, "1분이 지나면 다시 알린다");
+        sim.run_to(140);
+        assert_eq!(sim.titles().len(), 3);
+        assert!(sim.titles().iter().all(|t| t == "리뷰 요청 · acme/web#101"));
+    }
+
+    #[test]
+    fn a_waiting_request_keeps_reminding_without_repeating_every_poll() {
+        let mut sim = Sim::start(Scenario::Remind, ALWAYS, (10, 0, 0));
+        sim.run_to(57);
+        assert_eq!(sim.titles(), ["리뷰 요청 · acme/web#102"], "켜자마자 한 번 알리고 주기가 올 때까지 조용하다");
+        sim.run_to(63);
+        assert_eq!(sim.titles().len(), 2);
+        sim.run_to(185);
+        assert_eq!(sim.titles().len(), 4);
+    }
+
+    #[test]
+    fn a_snoozed_pr_stays_quiet() {
+        let mut sim = Sim::start(Scenario::Remind, ALWAYS, (10, 0, 0));
+        sim.run_to(0);
+        assert_eq!(sim.titles().len(), 1);
+        sim.engine.snooze("acme/web#102");
+        assert!(sim.engine.is_snoozed("acme/web#102"));
+        sim.run_to(300);
+        assert_eq!(sim.titles().len(), 1, "오늘은 그만 알리기로 한 PR은 다시 알리지 않는다");
+        assert_eq!(sim.snap().todo_count(), 1, "숫자에는 그대로 남는다");
+    }
+
+    #[test]
+    fn many_requests_are_bundled_into_one_notice() {
+        let mut sim = Sim::start(Scenario::Many, ALWAYS, (10, 0, 0));
+        sim.run_to(30);
+        assert_eq!(sim.titles(), ["내 리뷰를 기다리는 PR 3건"]);
+        assert_eq!(sim.snap().todo_count(), 4);
+        assert_eq!(sim.snap().waiting_count(), 1);
+        sim.run_to(63);
+        assert_eq!(sim.titles(), ["내 리뷰를 기다리는 PR 3건", "내 리뷰를 기다리는 PR 3건"]);
+    }
+
+    #[test]
+    fn muting_holds_everything_until_it_ends() {
+        let mut sim = Sim::start(Scenario::Many, ALWAYS, (10, 0, 0));
+        sim.engine.mute(Some(2));
+        sim.run_to(117);
+        assert!(sim.titles().is_empty(), "알림을 꺼 둔 동안에는 조용하다");
+        assert_eq!(sim.snap().todo_count(), 4, "숫자는 계속 갱신된다");
+        assert!(sim.engine.muted_until().is_some());
+        sim.run_to(123);
+        assert_eq!(sim.titles(), ["내 리뷰를 기다리는 PR 3건"]);
+        assert!(sim.engine.muted_until().is_none());
+    }
+
+    #[test]
+    fn news_on_my_pr_arrives_as_it_happens() {
+        let mut sim = Sim::start(Scenario::Mine, ALWAYS, (10, 0, 0));
+        sim.run_to(9);
+        assert!(sim.titles().is_empty());
+        assert_eq!(sim.snap().waiting_count(), 1);
+        sim.run_to(15);
+        assert_eq!(sim.titles(), ["리뷰 도착 · acme/api#23"]);
+        sim.run_to(30);
+        assert_eq!(sim.titles().len(), 2);
+        assert!(sim.bodies()[1].contains("머지 가능"), "두 번째 승인으로 머지할 수 있게 됐다고 알린다: {:?}", sim.bodies()[1]);
+        assert_eq!(sim.snap().todo_count(), 1, "머지할 수 있는 내 PR은 확인할 PR이다");
+        sim.run_to(200);
+        assert_eq!(sim.titles().len(), 2, "같은 소식을 다시 알리지 않는다");
+    }
+
+    #[test]
+    fn news_outside_office_hours_waits_for_the_morning() {
+        // 08:59:20에 켠다. 리뷰는 08:59:30과 08:59:45에 달린다.
+        let mut sim = Sim::start(Scenario::Mine, OFFICE_HOURS, (8, 59, 20));
+        sim.run_to(39);
+        assert!(sim.titles().is_empty(), "9시 전에는 알리지 않는다");
+        sim.run_to(45);
+        assert_eq!(sim.titles(), ["리뷰 도착 · acme/api#23", "리뷰 도착 · acme/api#23"]);
+        assert!(sim.bodies()[1].contains("머지 가능"));
+    }
+
+    #[test]
+    fn piled_up_news_goes_out_as_one_summary() {
+        let mut sim = Sim::start(Scenario::AfterHours, ALWAYS, (10, 0, 0));
+        sim.run_to(39);
+        assert!(sim.titles().is_empty(), "근무 시간 밖에는 쌓아 두기만 한다");
+        assert_eq!(sim.snap().todo_count(), 5, "숫자는 근무 시간과 상관없이 갱신된다");
+        sim.run_to(45);
+        assert_eq!(sim.titles(), ["내 PR 소식 4건", "리뷰 요청 · acme/web#106"]);
+    }
+
+    #[test]
+    fn losing_the_login_is_announced_once_and_recovers() {
+        let mut sim = Sim::start(Scenario::Login, ALWAYS, (10, 0, 0));
+        sim.run_to(12);
+        assert_eq!(sim.titles().len(), 1);
+        assert!(!sim.snap().needs_login);
+
+        sim.run_to(60);
+        assert_eq!(sim.titles().len(), 2, "로그인이 풀린 동안 로그인 알림은 한 번만 띄운다");
+        assert_eq!(sim.titles()[1], NEED_LOGIN);
+        assert!(sim.snap().needs_login);
+        assert!(sim.snap().prs.is_empty(), "로그인이 풀리면 PR을 화면에서 비운다");
+
+        sim.switch(Scenario::Remind);
+        sim.run_to(66);
+        assert!(!sim.snap().needs_login);
+        assert!(sim.snap().errors.is_empty());
+        assert_eq!(sim.snap().todo_count(), 1);
+    }
+
+    #[test]
+    fn a_failed_poll_keeps_the_last_result_and_recovers_without_a_burst() {
+        let mut sim = Sim::start(Scenario::Error, ALWAYS, (10, 0, 0));
+        sim.run_to(12);
+        assert_eq!(sim.titles().len(), 1);
+        assert!(sim.snap().errors.is_empty());
+
+        sim.run_to(30);
+        assert!(!sim.snap().errors.is_empty(), "조회에 실패하면 오류를 보여 준다");
+        assert!(!sim.snap().needs_login);
+        assert_eq!(sim.snap().todo_count(), 1, "직전 결과를 그대로 보여 준다");
+
+        sim.run_to(57);
+        assert!(sim.snap().errors.is_empty(), "복구되면 오류가 사라진다");
+        assert_eq!(sim.titles().len(), 1, "복구됐다고 같은 요청을 또 알리지 않는다");
+        sim.run_to(63);
+        assert_eq!(sim.titles().len(), 2, "다시 알림 주기는 그대로 지킨다");
+    }
+
+    #[test]
+    fn a_request_that_goes_away_stops_and_a_new_one_is_announced_at_once() {
+        let mut sim = Sim::start(Scenario::Remind, ALWAYS, (10, 0, 0));
+        sim.run_to(6);
+        assert_eq!(sim.titles(), ["리뷰 요청 · acme/web#102"]);
+
+        // 리뷰를 마쳐 #102가 목록에서 빠지고, 10초 뒤 #101 요청이 새로 온다
+        sim.switch(Scenario::Request);
+        sim.run_to(15);
+        assert_eq!(sim.titles().len(), 1);
+        assert_eq!(sim.snap().todo_count(), 0);
+        sim.run_to(21);
+        assert_eq!(sim.titles(), ["리뷰 요청 · acme/web#102", "리뷰 요청 · acme/web#101"]);
+        sim.run_to(75);
+        assert_eq!(sim.titles().len(), 2, "사라진 요청은 다시 알리지 않는다");
     }
 }

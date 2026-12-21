@@ -27,6 +27,12 @@ pub const TEMPLATE: &str = r#"{
 
 /// PR_NUDGE_DIR 환경 변수가 있으면 그 폴더를, 없으면 OS별 사용자 설정 폴더를 쓴다.
 pub fn data_dir() -> PathBuf {
+    #[cfg(test)]
+    {
+        if let Some(dir) = TEST_DIR.with(|d| d.borrow().clone()) {
+            return dir;
+        }
+    }
     if let Some(dir) = std::env::var_os("PR_NUDGE_DIR") {
         return PathBuf::from(dir);
     }
@@ -38,6 +44,17 @@ pub fn data_dir() -> PathBuf {
     } else {
         home("HOME").join(".config").join(DIR_NAME)
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 이 스레드가 쓰는 설정 폴더를 바꾼다. 테스트끼리 파일이 섞이지 않게 한다.
+#[cfg(test)]
+pub fn use_dir(dir: PathBuf) {
+    TEST_DIR.with(|d| *d.borrow_mut() = Some(dir));
 }
 
 pub fn config_path() -> PathBuf {

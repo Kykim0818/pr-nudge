@@ -5,9 +5,9 @@
 //! 설정과 알림 기록은 임시 폴더에 따로 두므로 평소 쓰는 PR Nudge와 섞이지 않고, 함께 켜 둘 수 있다.
 
 use crate::auth::NEED_LOGIN;
+use crate::clock;
 use crate::model::{PendingReviewer, PullRequest, Review, Turn};
 use chrono::{DateTime, Duration, Utc};
-use std::sync::Mutex;
 
 /// 연습 모드에서 "나"로 쓰는 계정
 pub const ME: &str = "me";
@@ -77,33 +77,46 @@ struct Running {
     started: DateTime<Utc>,
 }
 
-static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+#[cfg(not(test))]
+static RUNNING: std::sync::Mutex<Option<Running>> = std::sync::Mutex::new(None);
 
-fn running() -> std::sync::MutexGuard<'static, Option<Running>> {
-    RUNNING.lock().unwrap_or_else(|e| e.into_inner())
+#[cfg(not(test))]
+fn running<R>(f: impl FnOnce(&mut Option<Running>) -> R) -> R {
+    f(&mut RUNNING.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+#[cfg(test)]
+thread_local! {
+    // 테스트는 저마다의 스레드에서 돌므로, 한 테스트가 켠 연습 모드가 다른 테스트에 보이지 않는다
+    static RUNNING: std::cell::RefCell<Option<Running>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn running<R>(f: impl FnOnce(&mut Option<Running>) -> R) -> R {
+    RUNNING.with(|r| f(&mut r.borrow_mut()))
 }
 
 /// 연습 모드를 켜거나, 켜져 있으면 상황을 처음부터 다시 시작한다.
 pub fn start(scenario: Scenario) {
-    *running() = Some(Running { scenario, started: Utc::now() });
+    running(|r| *r = Some(Running { scenario, started: clock::now() }));
 }
 
 pub fn active() -> bool {
-    running().is_some()
+    running(|r| r.is_some())
 }
 
 pub fn current() -> Option<Scenario> {
-    running().as_ref().map(|r| r.scenario)
+    running(|r| r.as_ref().map(|r| r.scenario))
 }
 
 /// 지금 상황과 그 상황이 시작된 시각, 시작한 뒤 흐른 초
-fn clock(now: DateTime<Utc>) -> Option<(Scenario, DateTime<Utc>, i64)> {
-    running().as_ref().map(|r| (r.scenario, r.started, (now - r.started).num_seconds()))
+fn progress(now: DateTime<Utc>) -> Option<(Scenario, DateTime<Utc>, i64)> {
+    running(|r| r.as_ref().map(|r| (r.scenario, r.started, (now - r.started).num_seconds())))
 }
 
 /// 근무 시간인지를 상황이 정하는 경우. 그 밖에는 설정을 따른다.
 pub fn working() -> Option<bool> {
-    match clock(Utc::now())? {
+    match progress(clock::now())? {
         (Scenario::AfterHours, _, t) => Some(t >= 40),
         _ => None,
     }
@@ -111,12 +124,12 @@ pub fn working() -> Option<bool> {
 
 /// 로그인이 풀린 상황인지
 pub fn logged_out() -> bool {
-    matches!(clock(Utc::now()), Some((Scenario::Login, _, t)) if t >= 15)
+    matches!(progress(clock::now()), Some((Scenario::Login, _, t)) if t >= 15)
 }
 
 /// 조회를 시작하기 전에 부른다. 상황이 정한 때에는 실제 앱이 내는 것과 같은 오류를 돌려준다.
 pub fn check() -> Result<(), String> {
-    match clock(Utc::now()) {
+    match progress(clock::now()) {
         Some((Scenario::Login, _, t)) if t >= 15 => Err(NEED_LOGIN.to_string()),
         Some((Scenario::Error, _, t)) if (15..45).contains(&t) => Err("네트워크 오류: 연습 모드가 만든 오류입니다.".to_string()),
         _ => Ok(()),
@@ -146,8 +159,8 @@ pub fn prepare_dir() {
     std::env::set_var("PR_NUDGE_DIR", &dir);
 }
 
-fn pr(repo: &str, number: i64, title: &str, author: &str, now: DateTime<Utc>, age_minutes: i64) -> PullRequest {
-    let created = now - Duration::minutes(age_minutes);
+fn pr(repo: &str, number: i64, title: &str, author: &str, started: DateTime<Utc>, age_minutes: i64) -> PullRequest {
+    let created = started - Duration::minutes(age_minutes);
     PullRequest {
         repo: repo.to_string(),
         number,
@@ -191,55 +204,57 @@ fn reviewed(mut pr: PullRequest, who: &str, state: &str, at: DateTime<Utc>) -> P
 }
 
 /// 내 리뷰를 기다리는 PR 하나. 다시 알림, 로그인 풀림, 조회 오류 상황이 함께 쓴다.
-fn one_request(now: DateTime<Utc>) -> PullRequest {
-    asks(pr("acme/web", 102, "결제 화면 금액 반올림 수정", "dana", now, 180), ME, now - Duration::minutes(120))
+fn one_request(started: DateTime<Utc>) -> PullRequest {
+    asks(pr("acme/web", 102, "결제 화면 금액 반올림 수정", "dana", started, 180), ME, started - Duration::minutes(120))
 }
 
 /// 내 PR 하나에 `at` 시각에 리뷰가 달리는 흐름
-fn my_pr_reviewed(number: i64, title: &str, reviewer: &str, at: DateTime<Utc>, now: DateTime<Utc>) -> PullRequest {
-    let base = pr("acme/api", number, title, ME, now, 300);
+fn my_pr_reviewed(number: i64, title: &str, reviewer: &str, at: DateTime<Utc>, started: DateTime<Utc>, now: DateTime<Utc>) -> PullRequest {
+    let base = pr("acme/api", number, title, ME, started, 300);
     if now >= at {
         reviewed(base, reviewer, "COMMENTED", at)
     } else {
-        asks(base, reviewer, now - Duration::minutes(240))
+        asks(base, reviewer, started - Duration::minutes(240))
     }
 }
 
 /// 지금 시각에 이 저장소에 열려 있는 PR. 분류는 엔진이 실제 조회 결과와 똑같이 한다.
 pub fn prs(repo: &str, now: DateTime<Utc>) -> Vec<PullRequest> {
-    let Some((scenario, started, _)) = clock(now) else { return Vec::new() };
+    let Some((scenario, started, _)) = progress(now) else { return Vec::new() };
     timeline(scenario, started, now, repo)
 }
 
-/// `started`에 시작한 상황이 `now`에 보여 주는 PR
+/// `started`에 시작한 상황이 `now`에 보여 주는 PR.
+/// 요청과 리뷰의 시각은 모두 `started`를 기준으로 고정한다. `now`를 기준으로 하면 조회할 때마다
+/// 시각이 뒤로 밀려서, 엔진이 매번 새로 온 재요청으로 보고 계속 알린다.
 fn timeline(scenario: Scenario, started: DateTime<Utc>, now: DateTime<Utc>, repo: &str) -> Vec<PullRequest> {
     let t = (now - started).num_seconds();
     let at = |seconds: i64| started + Duration::seconds(seconds);
-    let hours = |h: i64| now - Duration::hours(h);
+    let hours = |h: i64| started - Duration::hours(h);
 
     // 나와 상관없는 PR 하나는 늘 열려 있다. 전체 보기에서만 보인다.
-    let mut all = vec![asks(pr("acme/web", 90, "README 오타 수정", "kim", now, 600), "lee", hours(9))];
+    let mut all = vec![asks(pr("acme/web", 90, "README 오타 수정", "kim", started, 600), "lee", hours(9))];
 
     match scenario {
         Scenario::Request => {
             if t >= 10 {
-                all.push(asks(pr("acme/web", 101, "로그인 실패 시 안내 문구 추가", "dana", now, 30), ME, at(10)));
+                all.push(asks(pr("acme/web", 101, "로그인 실패 시 안내 문구 추가", "dana", started, 30), ME, at(10)));
             }
         }
-        Scenario::Remind | Scenario::Login | Scenario::Error => all.push(one_request(now)),
+        Scenario::Remind | Scenario::Login | Scenario::Error => all.push(one_request(started)),
         Scenario::Many => {
-            all.push(asks(pr("acme/web", 103, "주문 목록 페이지네이션", "dana", now, 400), ME, hours(3)));
+            all.push(asks(pr("acme/web", 103, "주문 목록 페이지네이션", "dana", started, 400), ME, hours(3)));
             // 내가 한 번 리뷰했고 다시 요청받은 것
-            let again = reviewed(pr("acme/web", 104, "장바구니 수량 변경 버그", "park", now, 3000), ME, "CHANGES_REQUESTED", hours(30));
+            let again = reviewed(pr("acme/web", 104, "장바구니 수량 변경 버그", "park", started, 3000), ME, "CHANGES_REQUESTED", hours(30));
             all.push(asks(again, ME, hours(26)));
-            all.push(asks(pr("acme/api", 21, "토큰 만료 시간 설정 추가", "lee", now, 40), ME, now - Duration::minutes(20)));
-            let mut failing = pr("acme/web", 105, "검색 결과 정렬 옵션", ME, now, 200);
+            all.push(asks(pr("acme/api", 21, "토큰 만료 시간 설정 추가", "lee", started, 40), ME, started - Duration::minutes(20)));
+            let mut failing = pr("acme/web", 105, "검색 결과 정렬 옵션", ME, started, 200);
             failing.ci_state = "FAILURE".to_string();
             all.push(failing);
-            all.push(asks(pr("acme/api", 22, "응답 캐시 헤더 정리", ME, now, 500), "lee", hours(8)));
+            all.push(asks(pr("acme/api", 22, "응답 캐시 헤더 정리", ME, started, 500), "lee", hours(8)));
         }
         Scenario::Mine => {
-            let mut mine = pr("acme/api", 23, "업로드 용량 제한 올리기", ME, now, 300);
+            let mut mine = pr("acme/api", 23, "업로드 용량 제한 올리기", ME, started, 300);
             if t >= 10 {
                 mine = reviewed(mine, "lee", "APPROVED", at(10));
             }
@@ -253,12 +268,12 @@ fn timeline(scenario: Scenario, started: DateTime<Utc>, now: DateTime<Utc>, repo
             all.push(mine);
         }
         Scenario::AfterHours => {
-            all.push(my_pr_reviewed(24, "로그 형식 통일", "lee", at(5), now));
-            all.push(my_pr_reviewed(25, "재시도 횟수 설정", "park", at(10), now));
-            all.push(my_pr_reviewed(26, "헬스 체크 경로 추가", "dana", at(15), now));
-            all.push(my_pr_reviewed(27, "타임아웃 기본값 변경", "kim", at(20), now));
+            all.push(my_pr_reviewed(24, "로그 형식 통일", "lee", at(5), started, now));
+            all.push(my_pr_reviewed(25, "재시도 횟수 설정", "park", at(10), started, now));
+            all.push(my_pr_reviewed(26, "헬스 체크 경로 추가", "dana", at(15), started, now));
+            all.push(my_pr_reviewed(27, "타임아웃 기본값 변경", "kim", at(20), started, now));
             if t >= 10 {
-                all.push(asks(pr("acme/web", 106, "알림 설정 화면", "dana", now, 60), ME, at(10)));
+                all.push(asks(pr("acme/web", 106, "알림 설정 화면", "dana", started, 60), ME, at(10)));
             }
         }
     }
